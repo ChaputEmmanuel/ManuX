@@ -128,9 +128,9 @@ int virtioConsoleInitPeripherique(int PCINumeroPeripherique)
 
    // On renseigne la structure
    virtioInitPeripheriquePCI(&(virtioConsole.virtioPeripherique),
-			     PCINumeroPeripherique,
-			     VIRTIO_CONSOLE_F_SIZE
-	                   | VIRTIO_CONSOLE_F_MULTIPORT);
+                             PCINumeroPeripherique,
+                             VIRTIO_CONSOLE_F_SIZE | VIRTIO_CONSOLE_F_MULTIPORT,
+                             &virtioConsole);
 
    // La suite est à mettre dans virtio (ou à virer ?)
    if (i8259aAjouterHandler(pciEquip->interruption,

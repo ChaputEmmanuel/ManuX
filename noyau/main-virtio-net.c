@@ -5,6 +5,8 @@
  *                                                     (C) Manu Chaput 2000-2026
  */
 #include <manux/config.h>
+#include <manux/bootloader.h>
+#include <manux/registre.h>
 #include <manux/errno.h>
 #include <manux/debug.h>      // A virer j'espère !
 #include <manux/clavier.h>
@@ -12,27 +14,52 @@
 #include <manux/kmalloc.h>    // Pour l'initialisation
 #include <manux/printk.h>
 #include <manux/memoire.h>
-#include <manux/bootloader.h>
 #include <manux/pagination.h>
-
 #include <manux/pci.h>
 #include <manux/reseau.h>
 #include <manux/virtio-net.h>
+#include <manux/logo.h>
 
 void startManuX(void);  // WARNING faire un include ?
 
 void startManuX(void)
 {
+   // Initialisation de la console
+   consoleInitialisation();
+   printk(logoManuXTexte());
+
+#if MANUX_ARCH == i386
+   union {
+      uint32_t registres[3];
+      char     caracteres[13];
+   } descriptionProc;
+
+   // Lecture du nom du processeur
+   descriptionProcesseur(0, descriptionProc.registres);
+   descriptionProc.caracteres[12] = 0;
+
+   // Affichage d'un premier message
+   printk("ManuX 32 bits a votre service sur un '%s' ...\n",
+		descriptionProc.caracteres);
+#endif
+#ifdef MANUX_CONSOLES_VIRTUELLES
+   printk("\n                                              (ESC pour basculer entre consoles)\n");
+#endif
+  
    // Récupération des informations depuis le bootloader
+   printk_debug(DBG_KERNEL_START, "Initialisation du bootloader ...\n");
    bootloaderInitialiser();
 
    // Gestion globale de la mémoire
+   printk_debug(DBG_KERNEL_START, "Initialisation memoire ...\n");
    initialiserMemoire(infoSysteme.memoireDeBase,
 		      infoSysteme.memoireEtendue);
-   
-   // Initialisation de la console noyau
-   consoleInitialisation();
 
+   // Affichage de la mémoire disponible 
+   printk_debug(DBG_KERNEL_START, "Memoire : %d + %d Ko\n",
+		infoSysteme.memoireDeBase,
+		infoSysteme.memoireEtendue);
+   
    // Initilisation des descripteurs de segments
    printk_debug(DBG_KERNEL_START, "Initialisation de la GDT ...\n");
    initialiserGDT();
@@ -42,6 +69,13 @@ void startManuX(void)
 
    // Initialisation de l'allocateur généraliste
    kmallocInitialisation();
+
+   // Initialisation du registre (utilise kmalloc)
+   printk_debug(DBG_KERNEL_START, "Initialisation du registre ...\n");
+   registreSystemeInitialiser();
+
+   // Analyse de la ligne de commande
+   bootloaderLireLigneCmd();
    
    // Initialisation du clavier
    initialiserClavier();

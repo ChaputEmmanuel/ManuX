@@ -16,6 +16,7 @@
 
 #include <config/base.h>
 #include <config/bootloader.h>       // Nécessaire pour construire mon bootloader
+#include <config/registre.h>
 #include <config/clavier.h>
 #include <config/gestion-memoire.h>
 #include <config/kmalloc.h>

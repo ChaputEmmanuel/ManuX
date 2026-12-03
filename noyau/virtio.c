@@ -15,12 +15,14 @@
  *   [3] http://ozlabs.org/~rusty/virtio-spec/virtio-0.9.5.pdf
  */
 
+#include "manux/virtio-net.h"
 #include <manux/virtio.h>
 #include <manux/debug.h>
 #include <manux/memoire.h> // allouerPages
 #include <manux/string.h>  // memcpy
 #include <manux/i386.h>    // barriereMemoire
 #include <manux/errno.h>
+#include <manux/kmalloc.h>
 #include <manux/io.h>      // outb
 
 static int nbFournis =0;
@@ -83,21 +85,25 @@ void virtioAfficherFile(VirtioFileVirtuelle * fv)
 #endif // MANUX_VIRTIO_AUDIT
 
 /**
- * Création d'une file de communication.
+ * @brief Création d'une file de communication.
  *
  * D'après [3] (section 2.3), une file est constituée d'une zone
- * mémoire contigüe contenant 
+ * mémoire contigüe contenant
  *   . Une table des descripteurs de buffer (alignée sur une page)
  *   . Une structure de description des buffers disponibles
  *   . Une structure de description des buffers usagers (alignée sur
  * une page)
- * 
+ *
  * On va donc calculer la taille de chacune de ces deux parties
  * (alignées sur une page).
+ *
+ * Les buffers sont tous définis comme libre, mais ne sont pas
+ * initialisés.
  */
 static
 int virtioCreerFileVirtuelle(VirtioFileVirtuelle * fileVirtuelle,
-                             uint16_t tailleFile)
+                             uint16_t tailleFile,
+			     VirtioPeripherique * vp, uint16_t num)
 {
    uint32_t taillePartie1; // Buffers + disponibles
    uint32_t taillePartie2; // Utilisés
@@ -149,6 +155,21 @@ int virtioCreerFileVirtuelle(VirtioFileVirtuelle * fileVirtuelle,
    // Pour savoir où on en est des récupérations de buffer
    fileVirtuelle->dernierIndiceUtilise = 0;
 
+   // Quelle file de quel périphérique ?
+   fileVirtuelle->peripherique = vp;
+   fileVirtuelle->numero = num;
+
+   // Identification des buffers libres
+   fileVirtuelle->nbBuffersLibres = 0;
+   fileVirtuelle->buffersLibres = (uint16_t *)kmalloc(fileVirtuelle->taille * sizeof(uint16_t));
+
+   // En fait, par définition, tous les buffers sont libres pour le
+   // moment
+   for (int n = 0; n < fileVirtuelle->taille ; n++) {
+      VirtioDescripteurBuffer * b = fileVirtuelle->tableDescripteurs + n;
+      virtioFileLibererBuffer(fileVirtuelle, b);
+   }
+   
    printk_debug(DBG_KERNEL_VIRTIO, "%d elts, %d+%d octets, %d pages, desc=0x%x, dis=0x%x, uti=0x%x,\n",
 		tailleFile,
 		taillePartie1,
@@ -162,7 +183,8 @@ int virtioCreerFileVirtuelle(VirtioFileVirtuelle * fileVirtuelle,
 }
 
 /**
- * Initialisation d'un périphérique de type virtio accédé en PCI.
+ * @brief Initialisation d'un périphérique de type virtio accédé en PCI.
+ *
  * L'essentiel de ce qui suit est conforme à la v0.9.5 a priori,
  * (voir [3] section 2.2.1), mais pas à la v1.0
  *
@@ -172,7 +194,8 @@ int virtioCreerFileVirtuelle(VirtioFileVirtuelle * fileVirtuelle,
  */
 int virtioInitPeripheriquePCI(VirtioPeripherique * vp,
 	                      int PCINum,
-		              uint32_t masque)
+		              uint32_t masque,
+                              void * prive)
 {
    uint16_t adresseES;  // L'adresse d'E/S pour dialoguer avec lui
    uint16_t tailleFile; // Pour lire les tailles de files virtio
@@ -180,6 +203,8 @@ int virtioInitPeripheriquePCI(VirtioPeripherique * vp,
    int      numFile;    // Pour boucler sur les files
    
    printk_debug(DBG_KERNEL_VIRTIO, "IN\n");
+
+   vp->prive = prive;
 
    // On va chercher un pointeur vers la description PCI
    vp->pciEquipement = PCIEquipementNumero(PCINum);
@@ -235,28 +260,29 @@ int virtioInitPeripheriquePCI(VirtioPeripherique * vp,
 
    // Construction des files (7) comme décrit dans [3] section 2.3
    for (numFile = 0 ; numFile < MANUX_VIRTIO_NB_MAX_FILES; numFile++) {
-      printk_debug(DBG_KERNEL_VIRTIO, "Creation file %d : \n", numFile);
+     //      printk_debug(DBG_KERNEL_VIRTIO, "Creation file %d : \n", numFile);
 
       // Lecture de la taille (1)(2)
       outw((uint16_t)(adresseES + VIRTIO_HIST_FILE_SEL), numFile);
       inw((uint16_t)(adresseES + VIRTIO_HIST_TAILLE_FILE), tailleFile);
-      printk_debug(DBG_KERNEL_VIRTIO, "   . Taille : %d\n", tailleFile);
+      //      printk_debug(DBG_KERNEL_VIRTIO, "   . Taille : %d\n", tailleFile);
 
       if (tailleFile) {
          // Création des fameuses files (3)
          virtioCreerFileVirtuelle(&(vp->filesVirtuelles[numFile]),   
-	                          tailleFile);
-         printk_debug(DBG_KERNEL_VIRTIO, "   . Creation ok\n");
+	                          tailleFile,
+				  vp, numFile);
+	 //         printk_debug(DBG_KERNEL_VIRTIO, "   . Creation ok\n");
 
          // On donne l'adresse à l'équipement (3)
          outw((uint16_t)(adresseES + VIRTIO_HIST_FILE_SEL), numFile);
          outl((uint16_t)(adresseES + VIRTIO_HIST_ADDRESS_FILE),
          ((uint32_t)vp->filesVirtuelles[numFile].tableDescripteurs)/MANUX_TAILLE_PAGE);
-         printk_debug(DBG_KERNEL_VIRTIO, "   . @     %d\n",
-		      ((uint32_t)vp->filesVirtuelles[numFile].tableDescripteurs)/MANUX_TAILLE_PAGE);
+	 //         printk_debug(DBG_KERNEL_VIRTIO, "   . @     %d\n",
+	 //		      ((uint32_t)vp->filesVirtuelles[numFile].tableDescripteurs)/MANUX_TAILLE_PAGE);
       }     
    }
-   printk_debug(DBG_KERNEL_VIRTIO, "voila\n");
+   //   printk_debug(DBG_KERNEL_VIRTIO, "voila\n");
    
    // On dit au périphérique qu'on est bon, ...
    outb((uint16_t)(adresseES + VIRTIO_HIST_ETAT),
@@ -382,8 +408,8 @@ int virtioFournirBuffers(VirtioPeripherique * vp,
  *
  * Voir [3] section 2.4.2 "Receiving Used Buffers From The Device"
  *
- * On fait au plus simple : on renvoie un ensembles de buffers.
- * Attention, on revnoie des pointeurs vers les buffers virtio, pas de
+ * On fait au plus simple : on renvoie un ensemble de buffers.
+ * Attention, on renvoie des pointeurs vers les buffers virtio, pas de
  * nouveaux pointeurs alloués. L'appelant doit donc immédiatement en
  * recopier le contenu.
  */
@@ -432,7 +458,7 @@ int virtioFileRecupererBuffers(VirtioFileVirtuelle * fv,
       fv->dernierIndiceUtilise++;  
    }
    // On a donc récupéré result descripteurs
-   fv->nbDescripteursLibres += result;
+   fv->nbDescripteursLibres += result;   //WARNING pas forcément dans l'ordre !
    nbRendus += result;
 
    //   virtioAfficherFile(fv);
@@ -440,14 +466,259 @@ int virtioFileRecupererBuffers(VirtioFileVirtuelle * fv,
    return result;
 }
 
+/**
+ * @brief Interdiction des interruptions sur un périphérique virtio
+ */
+void virtioPeripheriqueInterdireInterruption(VirtioPeripherique * vp)
+{
+    for (int numFile = 0; numFile < MANUX_VIRTIO_NB_MAX_FILES; numFile++) {
+       virtioFileInterdireInterruption(&(vp->filesVirtuelles[numFile]));
+    }
+}
+
+void virtioPeripheriqueAutoriserInterruption(VirtioPeripherique * vp)
+{
+   for (int numFile = 0; numFile < MANUX_VIRTIO_NB_MAX_FILES; numFile++) {
+      virtioFileAutoriserInterruption(&(vp->filesVirtuelles[numFile]));
+   }
+}
+
+/**
+ * @brief Interdiction des interruptions sur une file
+ */
 void virtioFileInterdireInterruption(VirtioFileVirtuelle * fv)
 {
-  //  fv->buffersUtilises->flags = 1;
+  fv->buffersUtilises->flags = 1;
   fv->buffersDisponibles->flags = 1;
 }
 
+/**
+ * @brief Autorisation des interruptions sur une file
+ */
 void virtioFileAutoriserInterruption(VirtioFileVirtuelle * fv)
 {
   fv->buffersUtilises->flags = 0;
   fv->buffersDisponibles->flags = 0;
+}
+
+void virtioEtatFile(VirtioFileVirtuelle *fv);
+void virtioEtatFile(VirtioFileVirtuelle *fv) {
+  printk_debug(DBG_KERNEL_VIRTIO, "u.i=%d a.i=%d\n",
+               fv->buffersUtilises->indice,
+	       fv->buffersDisponibles->indice);
+}
+
+/**
+ * @brief La fonction suivante prend la main sur un buffer de la file
+ *
+ * Si la valeur de retour est non NULL, c'est un (pointeur sur un
+ * descripteur de) buffer qui, à partir de maintenant, est
+ * manipulable.
+ * La valeur de retour pourra être non NULL s'il existe au moins un
+ * buffer marqué comme disponible par le périphérique.
+ * Sur une file en émission, ce sera un buffer vide que l'on
+ * reprend au périphérique qui en a consommé le contenu
+ * Sur une file en réception, ce sera un buffer plein que l'on va
+ * traiter.
+ *
+ * Attention, dans cette description il faut prendre le sens de 
+ * "buffer" pour "chaine de buffers".
+ *
+ * Cette fonction est invoquée dans la partie basse des pilotes, avec
+ * les interruptions masquées pour cette file (et celles du
+ * périphérique).
+ */
+VirtioDescripteurBuffer * virtioFilePrendreBuffer(VirtioFileVirtuelle *fv)
+{
+   uint16_t                  indiceBuffer;
+   VirtioDescripteurBuffer * result = NULL;
+
+   // Il y a un buffer si l'indice a changé
+   if (fv->dernierIndiceUtilise != fv->buffersUtilises->indice) {
+      // L'indice est donné par le périphérique dans les utilisés 
+      indiceBuffer = fv->buffersUtilises->elementsUtilises
+	                      [fv->dernierIndiceUtilise % fv->taille].indiceBuffer;
+
+      // On récupère le descripteur correspondant
+      result = fv->tableDescripteurs + indiceBuffer;
+
+      // On peut avancer puisqu'on vient d'en utiliser un
+      fv->dernierIndiceUtilise++;
+   }
+
+   return result;
+}
+
+/**
+ * @brief Donner au périphérique la main sur un buffer.
+ *
+ * C'est la symétrique de la précédente ...
+ */
+void virtioFileDonnerBuffer(VirtioFileVirtuelle * fv, VirtioDescripteurBuffer * b)
+{
+   uint16_t indice;
+
+   // Pour l'indice, on fait un peut d'arithmétique des pointeurs
+   indice = b - fv->tableDescripteurs;
+
+   // On le place dans les disponibles pour le périphérique (2.4.1.2)
+   fv->buffersDisponibles->indicesDesBuffer
+     [(fv->buffersDisponibles->indice)%fv->taille] = indice;
+
+   barriereMemoire();
+   
+   // On incremente le nombre de dispo (2.4.1.3)
+   fv->buffersDisponibles->indice = fv->buffersDisponibles->indice + 1;   
+}
+
+/**
+ * @brief Prévenir le périphérique que des buffers sont disponibles 
+ *
+ * WARNING : ne pas le faire si le périphérique ne le souhaite pas
+ * (voir 2.4.1.4)
+ */
+void virtioFilePrevenir(VirtioFileVirtuelle * fv)
+{
+   PCIEquipement * pciEquipement = fv->peripherique->pciEquipement;
+   uint16_t        id = fv->numero;
+
+   /*
+   uint16_t n;
+   printk_debug(DBG_KERNEL_VIRTIO, "On previent la file %d (avail.idx = %d)\n",
+                id, fv->buffersDisponibles->indice);
+   printk_debug(DBG_KERNEL_VIRTIO, "Premiers elements %d %d\n",
+                fv->buffersDisponibles->indicesDesBuffer[0],
+                fv->buffersDisponibles->indicesDesBuffer[1]);
+   n = fv->buffersDisponibles->indicesDesBuffer[0];
+     printk_debug(DBG_KERNEL_VIRTIO, "1B (%d): (lg %d), f %d, n=%d\n",
+		n,
+                fv->tableDescripteurs[n].longueur,
+                fv->tableDescripteurs[n].flags,
+                fv->tableDescripteurs[n].suivant);
+   */
+   outw((uint16_t)(pciEquipement->adresseES + VIRTIO_HIST_FILE_NOTIF), id);
+}
+
+/**
+ * @brief Sortir un buffer de sa file virtuelle
+ *
+ * Le but de cette fonction est de garder trace d'un buffer qui a été
+ * rendu par le périphérique, mais qu'on ne replace pas sur la liste
+ * des disponibles (par exemple parce que l'on n'a pas immédiatement
+ * de données à lui fournir).
+ */  
+void virtioFileLibererBuffer(VirtioFileVirtuelle *fv,
+                             VirtioDescripteurBuffer *b)
+{
+   uint16_t idx;
+
+   assert(fv->nbBuffersLibres < fv->taille);
+
+   // Un peu d'arithmétique sur les pointeurs
+   idx = b - fv->tableDescripteurs;
+
+   // Un libre de plus
+   fv->buffersLibres[fv->nbBuffersLibres++] = idx;
+}
+
+/**
+ * @brief Obtention d'un buffer "libre"
+ *
+ * Cette fonction renvoit un (descripteur de) buffer libre, au sens de
+ * la fonction  virtioFileLibererBuffer, ou NULL s'il n'y en a pas.
+ */
+VirtioDescripteurBuffer * virtioFileBufferLibre(VirtioFileVirtuelle *fv)
+{
+   VirtioDescripteurBuffer * result = NULL;
+
+   if (fv->nbBuffersLibres > 0) {
+      fv->nbBuffersLibres--;
+      result = fv->tableDescripteurs + fv->buffersLibres[fv->nbBuffersLibres];
+   }
+
+   return result ;  
+}
+
+/**
+ * @brief Partie basse générique d'un périphérique virtio 
+ *
+ * Cette fonction "générique" implante la partie basse pour un
+ * périphérique qui utilise deux files, l'une en entrée, l'autre en
+ * sortie (du point de vue du pilote). On peut supprimer l'une ou
+ * l'autre si nécessaire.
+ */
+void virtioPartieBasseGenerique(VirtioFileVirtuelle * fve, VirtioFileVirtuelle * fvs)
+{
+   VirtioDescripteurBuffer *vdb;
+   booleen buffersDonnes = FALSE;
+
+   do {
+      // Les interruptions doivent déjà avoir été interdites dans la
+      // partie haute, mais en fait, ce n'est même pas nécessaire, car
+      // plusieurs interruptions peuvent avoir programmé l'exécution
+      // de cette partie basse, on va tout traiter. Il est donc
+      // nécessaire de s"assurer qu'elles sont interdites
+      virtioFileInterdireInterruption(fve);
+      virtioFileInterdireInterruption(fvs);
+
+      // Pour une file en entrée (du point de vue du pilote)
+      // On récupère tous les buffers entrants dispo, on les traite
+      // puis on les redonne au périphérique
+      while ((vdb = virtioFilePrendreBuffer(fve)) != NULL) {
+         fve->traiterBuffer(fve, vdb);
+         virtioFileDonnerBuffer(fve, vdb);
+         buffersDonnes = TRUE;
+      } 
+
+      // Pour une file en sortie (du point de vue du pilote)
+      // On récupère tous les buffers traités par le périphérique et
+      // on les marques comme libres pour un prochain usage.
+      while ((vdb = virtioFilePrendreBuffer(fvs)) != NULL) {
+         virtioFileLibererBuffer(fvs, vdb);
+      } 
+      
+      // On peut désormais autoriser les interruptions
+      virtioFileAutoriserInterruption(fve);
+      virtioFileAutoriserInterruption(fvs);
+
+      // On doit maintenant s'assurer qu'une interruption n'a pas été
+      // "perdue" juste avant leur autorisation. On se retrouverai
+      // alors avec un buffer non traité et peut-être plus
+      // d'occasion de le traiter (si la file est pleine, ou s'il n'y
+      // a plus d'interruption) la barrière mémoire nous permet de
+      // s'assurer que la lecture que l'on va faire dans la condition
+      // de sortie de la boucle ne se fait pas tromper par un cache.
+      barriereMemoire();
+
+   } while ((!virtioFileBufferDisponible(fve)) && (!virtioFileBufferDisponible(fvs)));
+
+   // Si on a traité et rendu des buffers en entrée, on notifie la
+   // file   
+   if (buffersDonnes) {
+      virtioFilePrevenir(fve);
+   }
+}
+
+/**
+ * @brief Une file a-t-elle au moins un buffer disponible ?
+ */
+booleen virtioFileBufferDisponible(VirtioFileVirtuelle * fv)
+{
+   return (fv->dernierIndiceUtilise != fv->buffersDisponibles->indice);
+}
+
+/**
+ * @brief Le suivant dans une chaîne de buffers
+ */
+VirtioDescripteurBuffer *virtioBufferSuivant(VirtioFileVirtuelle *fv, VirtioDescripteurBuffer *b) {
+   return fv->tableDescripteurs + b->suivant;
+}
+
+/**
+ * @brief Quel est l'indice d'un buffer dans une file ?
+ */
+uint16_t virtioFileBufferIndice(VirtioFileVirtuelle *fv,
+                                VirtioDescripteurBuffer *b)
+{
+   return b - fv->tableDescripteurs;
 }

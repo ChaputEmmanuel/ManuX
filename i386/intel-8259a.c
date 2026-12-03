@@ -8,6 +8,7 @@
 /*                                                  (C) Manu Chaput 2000-2021 */
 /*----------------------------------------------------------------------------*/
 #include <manux/config.h>
+#include <manux/debug.h>
 
 #include <manux/memoire.h>      // NULL
 #include <manux/io.h>
@@ -126,7 +127,7 @@ int i8259aAjouterHandler(int numIRQ, void (*handler)(void *), void * private)
    handlerClients[numIRQ][nbHandlerClients[numIRQ]].private = private;
 
    nbHandlerClients[numIRQ] ++;
-   
+
    return ESUCCES;
 }
 
@@ -159,6 +160,8 @@ void i8259aAutoriserIRQ(uint8_t numIRQ)
    char masque;
    uint16_t port = PIC_MAITRE_PORT_DONNEE;
    
+   printk_debug(DBG_KERNEL_NET, "Int %d autorisee !\n", numIRQ);   
+
    // Circuit esclave (0x0f > numIRQ >= 0x08) ?
    if (numIRQ & 0x08) {
       port = PIC_ESCLAVE_PORT_DONNEE;
@@ -206,6 +209,7 @@ void i8259aGestionIRQ(TousRegistres registres, uint32_t numIRQ,
    // On accuse réception auprès du PIC
    i8259aAckIRQ(numIRQ);
 
+   if (numIRQ == 11) { printk_debug(DBG_KERNEL_NET, "Got one IT %d\n", numIRQ);}
    // On invoque les handlers de tous les clients
    for (i = 0 ; i < nbHandlerClients[numIRQ]; i++) {
       if (handlerClients[numIRQ][i].handler) {

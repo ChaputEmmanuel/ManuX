@@ -1,6 +1,13 @@
 /**
  * @file virtio.h
  *
+ * WARNING : a faire rapidement
+ *    . Passer le nombre de fv en paramètre de la création, de sorte
+ *    notamment à savoir sur lesquelles autoriser/interdire les it, et
+ *    pour ne pas en initialiser inutilement !
+ *    . Attention pour autoriser/interdire les IT qui doit être
+ *    globale sans MSI-X masi par file avec ...
+ * 
  * WARNING : les fonctions fournirBuffers et recupererBuffers sont à
  * revoir. A priori en l'état, elles devraient fonctionner vu l'usage
  * que j'en fais. Mais je ne cherche pas à savoir quels descripteurs
@@ -15,7 +22,7 @@
  * via des pointeurs (cf le premier champs de virtioReseauPeriph) et
  * comme pour le moment je n'ai pas de malloc, ...
  *
- *                                                            (C) E. Chaput 2022
+ *                                                       (C) E. Chaput 2022-2026
  */
 
 #ifndef VIRTIO_DEF
@@ -123,16 +130,39 @@ typedef struct __attribute__((__packed__)) _VirtioBufferUtilise {
  * n'est pas imposé par virtio, car elle est utilisée uniquement dans
  * ce pilote.
  */
+typedef struct _VirtioFileVirtuelle VirtioFileVirtuelle;
+typedef struct _VirtioPeripherique VirtioPeripherique;
+
 typedef struct __attribute__((__packed__)) _VirtioFileVirtuelle {
-   uint16_t                  taille;
+   uint16_t taille;
+  //WARNING les deux champs suivants devraient virer, je pense
    uint16_t                  prochainDescripteur; // Le prochain à utiliser
    uint16_t                  nbDescripteursLibres;// A-t-on encore des desc ?
-   VirtioDescripteurBuffer * tableDescripteurs;   // La table des
+
+  VirtioDescripteurBuffer * tableDescripteurs;   // La table des
  					          // descripteurs de
                                                   // buffer
    VirtioBufferDisponible  * buffersDisponibles ;
    VirtioBufferUtilise     * buffersUtilises;
-   uint16_t                  dernierIndiceUtilise; // WARNING le nom n'est pas bon je pense
+   uint16_t                  dernierIndiceUtilise; // Au sens de buffersUtilises->indice
+
+   // Lorsqu'un buffer est reçu par le pilote, c'est la fonction
+   // traiterBuffer qui sera invoquée (si non NULL)
+   void                   (* traiterBuffer)(VirtioFileVirtuelle *fvr,
+                                VirtioDescripteurBuffer *vdb);
+
+   // Sur une file, il faut égalament gérer les buffers libres,
+   // c'est-à-dire ceux que le périphérique nous a rendus (donc ils ne
+   // sont plus dans buffersUtilises) mais que l'on ne lui a pas
+   // encore redonnés (donc ils ne sont pas encore dans
+   // buffersDisponibles).
+   unsigned int              nbBuffersLibres;
+   uint16_t                * buffersLibres;
+
+   // Les deux informations suivantes permettent de savoir quelle
+   // file de quel périphérique
+   VirtioPeripherique      * peripherique;
+   uint16_t                  numero;
 } VirtioFileVirtuelle;
 
 /**
@@ -141,7 +171,8 @@ typedef struct __attribute__((__packed__)) _VirtioFileVirtuelle {
 typedef struct __attribute__((__packed__)) _VirtioPeripherique {
    PCIEquipement       * pciEquipement;  // Pointeur sur les caractéristiques PCI
    uint32_t              caracteristiques;
-   VirtioFileVirtuelle   filesVirtuelles[MANUX_VIRTIO_NB_MAX_FILES];    
+   VirtioFileVirtuelle   filesVirtuelles[MANUX_VIRTIO_NB_MAX_FILES];
+   void                * prive;  // Par exemple le pilote de haut niveau
 } VirtioPeripherique;
 
 /**
@@ -155,7 +186,8 @@ typedef struct __attribute__((__packed__)) _VirtioPeripherique {
  */
 int virtioInitPeripheriquePCI(VirtioPeripherique * vp,
                               int PCINum,
-                              uint32_t masque);
+                              uint32_t masque,
+                              void * prive);
 
 /**
  * @brief : Fournir un buffer au périphérique.
@@ -196,11 +228,113 @@ int virtioFournirBuffers(VirtioPeripherique * vp,
 			 void * bu[], int lg[], int nb,
 			 uint16_t fl);
 
-/** En travaux !! */
+
 int virtioFileRecupererBuffers(VirtioFileVirtuelle * fv, void * bu[], int lg[], int nb);
+
+
+/** En travaux !!
+    
+Reste à faire : une fonction de création des files et de leurs buffers 
+puis convertir virtio-net à l'usage des fonctions ci dessous
+puis  viriot-console,
+puis supprimer virtioFournirBuffers  et virtioFileRecupererBuffers
+
+ */
+
+
+void virtioPeripheriqueInterdireInterruption(VirtioPeripherique *vp);
+void virtioPeripheriqueAutoriserInterruption(VirtioPeripherique *vp);
 
 void virtioFileInterdireInterruption(VirtioFileVirtuelle * fv);
 void virtioFileAutoriserInterruption(VirtioFileVirtuelle * fv);
+
+
+/****   Nouvelle API avec laquelle l'algo d'un pilote serait ****/
+
+   /* Partie haute (handler d'interruption) Voir dans virtio-net.c virtioNetGestionInt  */
+
+   // On lit le bit isr pour le remettre à zéro
+   // Si la valeur lue est zéro, c'est qu'on est bien la cible de
+   // l'interruption
+   // On interdit alors les interruptions pour cette file et on programme
+
+   /* la partie basse est fournie ci dessous */
+
+
+/**
+ * @brief La fonction suivante prend la main sur un buffer de la file
+ *
+ * Si la valeur de retour est non NULL, c'est un (pointeur sur un
+ * descripteur de) buffer qui, à partir de maintenant, est
+ * manipulable.
+ * La valeur de retour pourra être non NULL s'il existe au moins un
+ * buffer marqué comme disponible par le périphérique.
+ * Sur une file en émission, ce sera un buffer vide que l'on
+ * reprend au périphérique qui en a consommé le contenu
+ * Sur une file en réception, ce sera un buffer plein que l'on va
+ * traiter.
+ */
+VirtioDescripteurBuffer * virtioFilePrendreBuffer(VirtioFileVirtuelle * fv);
+
+/**
+ * @brief Donner au périphérique la main sur un buffer.
+ *
+ * C'est la symétrique de la précédente ...
+ */
+void virtioFileDonnerBuffer(VirtioFileVirtuelle * fv, VirtioDescripteurBuffer * b);
+
+/**
+ * @brief Sortir un buffer de sa file virtuelle
+ *
+ * Le but de cette fonction est de garder trace d'un buffer qui a été
+ * rendu par le périphérique, mais qu'on ne replace pas sur la liste
+ * des disponibles (par exemple parce que l'on n'a pas immédiatement
+ * de données à lui fournir).
+ */  
+void virtioFileLibererBuffer(VirtioFileVirtuelle *fv,
+                             VirtioDescripteurBuffer *b);
+
+/**
+ * @brief Obtention d'un buffer "libre"
+ *
+ * Cette fonction renvoit un (descripteur de) buffer libre, au sens de
+ * la fonction  virtioFileLibererBuffer, ou NULL s'il n'y en a pas.
+ 
+ */
+VirtioDescripteurBuffer * virtioFileBufferLibre(VirtioFileVirtuelle *fv);
+
+/**
+ * @brief Prévenir le périphérique que des buffers sont disponibles 
+ *
+ * WARNING : ne pas le faire si le périphérique ne le souhaite pas
+ * (voir 2.4.1.4)
+ */
+void virtioFilePrevenir(VirtioFileVirtuelle * fv);
+
+/**
+ * @brief Partie basse générique d'un périphérique virtio 
+ *
+ * Cette fonction "générique" implante la partie basse pour un
+ * périphérique qui utilise deux files, l'une en entrée, l'autre en
+ * sortie (du point de vue du pilote). On peut supprimer l'une ou
+ * l'autre si nécessaire.
+ */
+void virtioPartieBasseGenerique(VirtioFileVirtuelle * fve, VirtioFileVirtuelle * fvs);
+
+/**
+ * @brief Une file a-t-elle au moins un buffer disponible ?
+ */
+booleen virtioFileBufferDisponible(VirtioFileVirtuelle * fv);
+
+/**
+ * @brief Quel est l'indice d'un buffer dans une file ?
+ */
+uint16_t virtioFileBufferIndice(VirtioFileVirtuelle *fv, VirtioDescripteurBuffer *b);
+
+/**
+ * @brief Le suivant dans une chaîne de buffers
+ */
+VirtioDescripteurBuffer *virtioBufferSuivant(VirtioFileVirtuelle *fv, VirtioDescripteurBuffer *b);
 
 #ifdef MANUX_VIRTIO_AUDIT
 /**

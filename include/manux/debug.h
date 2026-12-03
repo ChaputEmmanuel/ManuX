@@ -141,7 +141,7 @@
 #define assert(cond)     \
   if (!(cond)) {					      \
     paniqueNoyau("L'assertion '"#cond"' n'est pas verifiee"); \
-  }
+    while(1){};  }
 
 #else
 #define assert(cond) {}

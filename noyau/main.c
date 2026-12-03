@@ -50,7 +50,7 @@ void startManuX(void)
    // Initialisation de la console
    consoleInitialisation();
    printk(logoManuXTexte());
-   
+
 #if MANUX_ARCH == i386
    union {
       uint32_t registres[3];
@@ -106,7 +106,7 @@ void startManuX(void)
    printk_debug(DBG_KERNEL_START, "Initialisation du registre ...\n");
    registreSystemeInitialiser();
 
-   // Analyse de la ligne de commande (utilise le registre)
+   // Analyse de la ligne de commande (utilise le registre si présent)
    bootloaderLireLigneCmd();
 
    // Initialisation du système de debug
@@ -139,13 +139,13 @@ void startManuX(void)
    // Initialisation du bus PCI
    printk_debug(DBG_KERNEL_START, "Initialisation du bus PCI ...\n");
    PCIEnumerationDesEquipements();
-
+   /*
    printk_debug(DBG_KERNEL_START, "Initialisation de virtio console ...\n");
    if (virtioConsoleInitialisation(&iNoeudVirtioConsole) == ESUCCES) {
       fichierOuvrir(&iNoeudVirtioConsole, &fichierVirtioConsole, O_WRONLY, 0);
       journalAffecterFichier(&fichierVirtioConsole);
    }
-
+   */
    // Le pilote réseau virtio
    printk_debug(DBG_KERNEL_START, "Initialisation de virtio net ...\n");
    if (virtioNetInit() != ESUCCES) {

@@ -28,7 +28,7 @@ typedef struct _ReseauInterface {
    // La fonction suivante constitue la partie basse de la réception
    // d'une trame sur l'interface
    void (* recevoirTrame)(ReseauInterface *);
-   booleen receptionEnAttente;
+   uint32_t receptionEnAttente; // Pas booleen car atomique
   
    // Une interface peut avoir une adresse (eg Ethernet) de longueur
    // lgAdresse 

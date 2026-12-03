@@ -34,17 +34,38 @@ interruption dont le traitement est réalisé en deux temps
      handler}) lui-même. Il fait le minimum syndical : prévenir le
      matériel qu'il a bien reçu l'interface, et noter que la trame
      doit effectivement être reçue.
-   \item La partie basse (ou {\em bottom half}) 
+   \item La partie basse (ou {\em bottom half}) termine le traitement
+     d'une interruption hors du contexte d'un {\em handler}, il est
+     donc possible de prendre plus de temps pour réaliser tout ce qui
+     doit être fait. 
 \end{itemize}     
 
 
 \subsubsection{La partie haute}
-\subsubsection{La partie basses
-}
+\subsubsection{La partie basses}
 
 %-------------------------------------------------------------------------------
 %
 %-------------------------------------------------------------------------------
 \subsection{Mise en oeuve dans \manux}
 
-   Dans \manux
+   Dans \manux, la partie haute est réalisée dans un handler
+d'interruption classique, dont l'essentiel est écrit en C de façon
+traditionnelle. La partie basse est implantée dans une fonction qui
+sera invoquée dès que possible dans le contexte d'une tâche noyau.
+
+%
+%
+%
+\subsubsection{La tâche de traitement des réceptions}
+
+   Cette tâche noyau est lancée lors du démarrage du noyau via
+l'initialisation du réseau. Elle exécute le code de la fonction
+\lstinline!reseauTraiterReceptions!
+
+   Dans le pilote \lstinline!virtio-net!, par exemple, c'est la
+fonction \lstinlien!virtioNetRecevoirTrame! qui implante la partie
+basse.
+
+
+   
