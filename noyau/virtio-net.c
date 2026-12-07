@@ -109,12 +109,6 @@ uint8_t requeteARP2[] = {
    };
 
 /**
- * WARNING une horreur
- */
-uint8_t unBufferALaCon[4096] ={0};
-
-
-/**
  * @brief Affichage d'un paquet
  */
 [[maybe_unused]]
@@ -165,8 +159,9 @@ void virtioNetTraiterBufferRecu(VirtioFileVirtuelle * fvr,
 #ifdef MANUX_BUFFER_RESEAU
    if (vdbTrame->longueur > 0) {
       BufferReseau * br;
-  
+
       // On fait une copie, mais ce serait mieux d'avoir fourni un buffer
+      //      :: WARNING La taille doit être lu dans used.ring et il faut lui enlever vdb->longueur
       br = bufferReseauInitialiser((BufferReseau *)(uint32_t)vdbTrame->adresse, vdbTrame->longueur);
       br->interfaceReception = vr->reseauInterface;
 
@@ -218,8 +213,6 @@ void virtioNetGestionInt(void * pr)
 
    vr->nbItRecues++;
    
-   printk_debug(DBG_KERNEL_NET, "Interruption %d !!!\n", vr->nbItRecues);
-
    // On va lire (et mettre à zéro) le champ status de l'isr
    inb((uint16_t)(vr->virtioPeripherique->pciEquipement->adresseES +
                   VIRTIO_HIST_ISR),
@@ -229,15 +222,12 @@ void virtioNetGestionInt(void * pr)
    // traiter cette interruption. Sinon, on arrête de suite pour
    // laisser la main au périphérique concerné
    if (isr & 0x1) {
-      printk_debug(DBG_KERNEL_NET, "C'est pour moi, ...\n");
-
+     printkc("--Inter---\n");
       // On ne veut plus être embêté
       virtioPeripheriqueInterdireInterruption(vr->virtioPeripherique);
 
       // On note qu'il va falloir invoquer la partie basse
       vr->reseauInterface->receptionEnAttente = TRUE;
-   } else {
-       printk_debug(DBG_KERNEL_NET, "Cette IT n'est pas pour moi, ...\n");
    }
 }
 
@@ -339,7 +329,7 @@ static void virtioNetAllouerBuffersEmission(VirtioFileVirtuelle *fe)
       b1->adresse = (uint64_t)(unsigned long)pointeur;
       b1->longueur = sizeof(VirtioReseauEntete);
       b1->suivant = virtioFileBufferIndice(fe, b2);
-      b1->flags = 0;
+      b1->flags = VRING_DESC_F_NEXT; // Une chaine
 
       pointeur += sizeof(VirtioReseauEntete);
 
@@ -468,15 +458,16 @@ void virtioNetEmettre(VirtioReseau * vr, BufferReseau * b, uint8_t * adresse)
    VirtioDescripteurBuffer *be; // Pour l'entête virtio
    VirtioDescripteurBuffer *bt; // Pourla trame elle même
    VirtioReseauEntete *virtioReseauEntete;
-   VirtioFileVirtuelle   * f = &(vr->virtioPeripherique->filesVirtuelles[VR_FILE_EMISSION]);
+   VirtioFileVirtuelle   * f;
+   (void)adresse;
 
    printk_debug(DBG_KERNEL_NET, "IN\n");
 
    // On construit l'entête liaison, en se fondant sur ethernet
-   ethernetInitialiserEntete(vr->reseauInterface, b, adresse);
-
+   //   ethernetInitialiserEntete(vr->reseauInterface, b, adresse);
+   
    // La file d'émission
-   f = &(vr->virtioPeripherique->filesVirtuelles[1]);
+   f = &(vr->virtioPeripherique->filesVirtuelles[VR_FILE_EMISSION]);
    
    // On va chercher un buffer disponible
    be = virtioFileBufferLibre(f);
@@ -499,7 +490,7 @@ void virtioNetEmettre(VirtioReseau * vr, BufferReseau * b, uint8_t * adresse)
    // On copie les données dans le second
    memcpy((void*)(uint32_t)bt->adresse, b->donnees, b->taille);
    bt->longueur = b->taille;
-
+   printk_debug(DBG_KERNEL_NET, "On emet une trame de longueur %d\n", b->taille);
    // On fournit la chaîne et on notifie
    virtioFileDonnerBuffer(f, be);
    virtioFilePrevenir(f);
@@ -513,8 +504,9 @@ void virtioNetEmettre(VirtioReseau * vr, BufferReseau * b, uint8_t * adresse)
  * Cette fonction est sensée chercher toutes les interfaces réseaux
  * virtio et les configurer. Pour le moment elle n'en gère qu'une !
  */
-int virtioNetInit(void)
-{
+int virtioNetInit(void) {
+
+  //  uint8_t broadcast[6] = {0xFF};
    int PCINumeroPeripherique;
   
    printk_debug(DBG_KERNEL_NET, "IN\n");
@@ -543,7 +535,7 @@ int virtioNetInit(void)
    }
 
    // Test d'émission
-   //virtioNetEmettre(&virtioReseau, requeteARP);
+   //   virtioNetEmettre(leSeulVirtioReseau, requeteARP, broadcast);
 
    printk_debug(DBG_KERNEL_NET, "out\n");
    return ESUCCES;

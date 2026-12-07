@@ -502,7 +502,6 @@ void virtioPeripheriqueAutoriserInterruption(VirtioPeripherique * vp)
  */
 void virtioFileInterdireInterruption(VirtioFileVirtuelle * fv)
 {
-  fv->buffersUtilises->flags = 1;
   fv->buffersDisponibles->flags = 1;
 }
 
@@ -511,7 +510,6 @@ void virtioFileInterdireInterruption(VirtioFileVirtuelle * fv)
  */
 void virtioFileAutoriserInterruption(VirtioFileVirtuelle * fv)
 {
-  fv->buffersUtilises->flags = 0;
   fv->buffersDisponibles->flags = 0;
 }
 
@@ -574,6 +572,9 @@ void virtioFileDonnerBuffer(VirtioFileVirtuelle * fv, VirtioDescripteurBuffer * 
 
    // Pour l'indice, on fait un peut d'arithmétique des pointeurs
    indice = b - fv->tableDescripteurs;
+   printk_debug(DBG_KERNEL_VIRTIO, "On donne i=%d mis en %d\n", indice,
+                fv->buffersDisponibles->indice);
+   
 
    // On le place dans les disponibles pour le périphérique (2.4.1.2)
    fv->buffersDisponibles->indicesDesBuffer
@@ -596,7 +597,6 @@ void virtioFilePrevenir(VirtioFileVirtuelle * fv)
    PCIEquipement * pciEquipement = fv->peripherique->pciEquipement;
    uint16_t        id = fv->numero;
 
-   /*
    uint16_t n;
    printk_debug(DBG_KERNEL_VIRTIO, "On previent la file %d (avail.idx = %d)\n",
                 id, fv->buffersDisponibles->indice);
@@ -604,12 +604,18 @@ void virtioFilePrevenir(VirtioFileVirtuelle * fv)
                 fv->buffersDisponibles->indicesDesBuffer[0],
                 fv->buffersDisponibles->indicesDesBuffer[1]);
    n = fv->buffersDisponibles->indicesDesBuffer[0];
-     printk_debug(DBG_KERNEL_VIRTIO, "1B (%d): (lg %d), f %d, n=%d\n",
-		n,
+   printk_debug(DBG_KERNEL_VIRTIO, "Buf1 (%d): (lg %d), f %d, n=%d\n", n,
                 fv->tableDescripteurs[n].longueur,
                 fv->tableDescripteurs[n].flags,
                 fv->tableDescripteurs[n].suivant);
-   */
+   if (fv->tableDescripteurs[n].suivant != 0 ) {
+      n = fv->tableDescripteurs[n].suivant;
+      printk_debug(DBG_KERNEL_VIRTIO, "     (%d): (lg %d), f %d, n=%d\n", n,
+		   fv->tableDescripteurs[n].longueur,
+		   fv->tableDescripteurs[n].flags,
+		   fv->tableDescripteurs[n].suivant);
+   };
+
    outw((uint16_t)(pciEquipement->adresseES + VIRTIO_HIST_FILE_NOTIF), id);
 }
 
@@ -709,7 +715,7 @@ void virtioPartieBasseGenerique(VirtioFileVirtuelle * fve, VirtioFileVirtuelle *
       // de sortie de la boucle ne se fait pas tromper par un cache.
       barriereMemoire();
 
-   } while ((!virtioFileBufferDisponible(fve)) && (!virtioFileBufferDisponible(fvs)));
+   } while ((virtioFileBufferUtilise(fve)) || (virtioFileBufferUtilise(fvs)));
 
    // Si on a traité et rendu des buffers en entrée, on notifie la
    // file   
@@ -719,11 +725,14 @@ void virtioPartieBasseGenerique(VirtioFileVirtuelle * fve, VirtioFileVirtuelle *
 }
 
 /**
- * @brief Une file a-t-elle au moins un buffer disponible ?
+ * @brief Une file a-t-elle au moins un buffer utilisé ?
+ *
+ * Attention, ici utilisé s'entend au sens du périphérique, un tel
+ * buffer est alors utilisable par le pilote
  */
-booleen virtioFileBufferDisponible(VirtioFileVirtuelle * fv)
+booleen virtioFileBufferUtilise(VirtioFileVirtuelle * fv)
 {
-   return (fv->dernierIndiceUtilise != fv->buffersDisponibles->indice);
+   return (fv->dernierIndiceUtilise != fv->buffersUtilises->indice);
 }
 
 /**

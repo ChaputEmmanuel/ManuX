@@ -4,6 +4,7 @@
                                                               (C) Chaput E. 2026
 */
 #include "manux/buffer-reseau.h"
+#include "manux/string.h"
 #include <manux/debug.h>
 #include <manux/ethernet.h>
 #include <arpa/inet.h>
@@ -14,15 +15,31 @@
 
 #define IPV4_ADDR_LG 4
 
+uint8_t monIP[] = {10, 0, 1, 2};
+
+booleen IPAdressesEgales(uint8_t *a1, uint8_t *a2);
+
+booleen IPAdressesEgales(uint8_t *a1, uint8_t *a2)
+{
+   booleen result = TRUE;
+   for (int i = 0; (i < 4) && result; i++) {
+      result &= (a1[i] == a2[i]);
+   }
+   
+   return result;
+}
+
 /**
  * @brief Réception d'une trame ARP (et réponse !)
  */
 void arpRecevoir(BufferReseau *b)
 {
    uint8_t a[6] = {0xFF};
+   uint8_t d[4]; // L'adresse du demandeur
+   
    ArpEntete *ae = (ArpEntete *)b->enteteProtocole;
    EthernetEntete * eh = (EthernetEntete *)b->enteteLiaison;
-
+   
    uint8_t * adMacEm;
    uint8_t * adResEm;
    
@@ -30,8 +47,8 @@ void arpRecevoir(BufferReseau *b)
    uint8_t * adResCi;
    
    printkc("ARP recu : {H=%d, P=0x%x, Hl=%d, Pl=%d, op=%d\n",
-           htons(ae->typeLiaison), htons(ae->typeReseau),
-           ae->lgLiaison, ae->lgReseau, htons(ae->operation));
+           ntohs(ae->typeLiaison), ntohs(ae->typeReseau),
+           ae->lgLiaison, ae->lgReseau, ntohs(ae->operation));
    printkc("   from %x:%x:%x:%x:%x:%x to %x:%x:%x:%x:%x:%x\n",
            eh->adresseSrc[0], eh->adresseSrc[1], eh->adresseSrc[2],
            eh->adresseSrc[3], eh->adresseSrc[4], eh->adresseSrc[5],
@@ -52,15 +69,27 @@ void arpRecevoir(BufferReseau *b)
    printkc("   adResCi = %d.%d.%d.%d adResEm = %d.%d.%d.%d\n",
 	   adResCi[0], adResCi[1], adResCi[2], adResCi[3],
 	   adResEm[0], adResEm[1], adResEm[2], adResEm[3]);
-   /*
-   if (   ((htons(ae->operation)) == ARP_OP_REQUEST)
-          && (ethernetAdressesEgales()) {
-   }
-   */
 
-   ae->operation = ARP_OP_REPLY;
-   
-   // Pour le moment on est bête, on la renvoie telle quelle
-   virtioNetEmettre(b->interfaceReception->prive, b, a);
+   if (((ntohs(ae->operation)) == ARP_OP_REQUEST) &&
+       (IPAdressesEgales(adResCi, monIP))) {
+      printkc("Je vais repondre !\n");
+      memcpy(a, adMacEm, ae->lgLiaison);
+      memcpy(d, adResEm, ae->lgReseau);
+      
+      ae->operation = htons(ARP_OP_REPLY);
+      memcpy(adMacCi, a, ae->lgLiaison);
+      memcpy(adResCi, d, ae->lgReseau);
+      memcpy(adMacEm, b->interfaceReception->adresse, ae->lgLiaison);
+      memcpy(adResEm, monIP, ae->lgReseau);
+
+      memcpy(eh->adresseDest, adMacCi, ae->lgLiaison);
+      memcpy(eh->adresseSrc, b->interfaceReception->adresse, ae->lgLiaison);
+
+      b->taille = sizeof(EthernetEntete) + sizeof(ArpEntete) + ae->lgLiaison +
+                  ae->lgReseau + ae->lgLiaison + ae->lgReseau;
+      
+      // On tente un envoi
+      virtioNetEmettre(b->interfaceReception->prive, b, adMacCi);
+   }
 }
 

@@ -209,7 +209,6 @@ void i8259aGestionIRQ(TousRegistres registres, uint32_t numIRQ,
    // On accuse réception auprès du PIC
    i8259aAckIRQ(numIRQ);
 
-   if (numIRQ == 11) { printk_debug(DBG_KERNEL_NET, "Got one IT %d\n", numIRQ);}
    // On invoque les handlers de tous les clients
    for (i = 0 ; i < nbHandlerClients[numIRQ]; i++) {
       if (handlerClients[numIRQ][i].handler) {

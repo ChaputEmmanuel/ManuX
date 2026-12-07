@@ -323,9 +323,12 @@ void virtioFilePrevenir(VirtioFileVirtuelle * fv);
 void virtioPartieBasseGenerique(VirtioFileVirtuelle * fve, VirtioFileVirtuelle * fvs);
 
 /**
- * @brief Une file a-t-elle au moins un buffer disponible ?
+ * @brief Une file a-t-elle au moins un buffer utilisé ?
+ *
+ * Attention, ici utilisé s'entend au sens du périphérique, un tel
+ * buffer est alors utilisable par le pilote
  */
-booleen virtioFileBufferDisponible(VirtioFileVirtuelle * fv);
+booleen virtioFileBufferUtilise(VirtioFileVirtuelle * fv);
 
 /**
  * @brief Quel est l'indice d'un buffer dans une file ?
