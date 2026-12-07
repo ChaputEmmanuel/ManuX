@@ -15,8 +15,8 @@
  *   [3] http://ozlabs.org/~rusty/virtio-spec/virtio-0.9.5.pdf
  */
 
-#include "manux/virtio-net.h"
 #include <manux/virtio.h>
+#include <manux/intel-8259a.h>
 #include <manux/debug.h>
 #include <manux/memoire.h> // allouerPages
 #include <manux/string.h>  // memcpy
@@ -161,6 +161,7 @@ int virtioCreerFileVirtuelle(VirtioFileVirtuelle * fileVirtuelle,
 
    // Identification des buffers libres
    fileVirtuelle->nbBuffersLibres = 0;
+   fileVirtuelle->nbDescripteursLibres = 0;
    fileVirtuelle->buffersLibres = (uint16_t *)kmalloc(fileVirtuelle->taille * sizeof(uint16_t));
 
    // En fait, par définition, tous les buffers sont libres pour le
@@ -191,11 +192,11 @@ int virtioCreerFileVirtuelle(VirtioFileVirtuelle * fileVirtuelle,
  * @param vp      pointeur sur une structure déjà allouée (ou statique)
  * @param PCINum  l'identifiant PCI
  * @param masque  les caractéristiques à *ne pas* utiliser
+ * @param handler le handler du pilote de périphériques associé
  */
-int virtioInitPeripheriquePCI(VirtioPeripherique * vp,
-	                      int PCINum,
-		              uint32_t masque,
-                              void * prive)
+int virtioInitPeripheriquePCI(VirtioPeripherique *vp, int PCINum,
+                              uint32_t masque, void *prive,
+                              void (*handler)(void *))
 {
    uint16_t adresseES;  // L'adresse d'E/S pour dialoguer avec lui
    uint16_t tailleFile; // Pour lire les tailles de files virtio
@@ -291,6 +292,19 @@ int virtioInitPeripheriquePCI(VirtioPeripherique * vp,
 	| VIRTIO_FEATURES_OK
 	| VIRTIO_DRIVER_OK);
 
+   // On interdit les interruptions sur ce périphérique
+   virtioPeripheriqueInterdireInterruption(vp);
+   
+   // On définit le handler d'interruption
+   if (i8259aAjouterHandler(vp->pciEquipement->interruption,
+			handler,
+			prive)){
+      printk(PRINTK_CRITIQUE "Trop de handler sur l'interruption %d\n", vp->pciEquipement->interruption);
+      paniqueNoyau("Pas possible");
+      return ENOENT;
+   }
+   i8259aAutoriserIRQ(vp->pciEquipement->interruption);
+   
    printk_debug(DBG_KERNEL_VIRTIO, "OUT\n");
 
    return ESUCCES;
@@ -618,7 +632,11 @@ void virtioFileLibererBuffer(VirtioFileVirtuelle *fv,
    idx = b - fv->tableDescripteurs;
 
    // Un libre de plus
-   fv->buffersLibres[fv->nbBuffersLibres++] = idx;
+   fv->buffersLibres[fv->prochainBufferLibre] = idx;
+   fv->prochainBufferLibre = (fv->prochainBufferLibre + 1) % fv->taille;
+   fv->nbBuffersLibres++;
+
+   printk_debug(DBG_KERNEL_ALL, "NbL=%d Nxt=%d (%d)\n", fv->nbBuffersLibres, fv->prochainBufferLibre, fv->taille);
 }
 
 /**
@@ -630,10 +648,11 @@ void virtioFileLibererBuffer(VirtioFileVirtuelle *fv,
 VirtioDescripteurBuffer * virtioFileBufferLibre(VirtioFileVirtuelle *fv)
 {
    VirtioDescripteurBuffer * result = NULL;
-
+   uint16_t n = (fv->prochainBufferLibre + fv->taille - fv->nbBuffersLibres ) % fv->taille;
+     
    if (fv->nbBuffersLibres > 0) {
       fv->nbBuffersLibres--;
-      result = fv->tableDescripteurs + fv->buffersLibres[fv->nbBuffersLibres];
+      result = fv->tableDescripteurs + fv->buffersLibres[n];
    }
 
    return result ;  

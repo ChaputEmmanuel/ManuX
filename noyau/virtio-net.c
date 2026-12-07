@@ -12,7 +12,6 @@
 #include <manux/kmalloc.h>
 #include <manux/virtio-net.h>
 #include <manux/memoire.h>      // allouerPages
-#include <manux/intel-8259a.h>  // pour les interruptions 
 #include <manux/pci.h>          // Pour aller récupérer l'irq, on doit
 				// pouvoir s'en passer avec une
 				// fonction dans virtio
@@ -245,67 +244,19 @@ void virtioNetGestionInt(void * pr)
 
 /**
  * @brief Description du pilote virtio
- */ 
+ */
 ReseauPilote virtioPiloteReseau = {
    .nom = "virtio-net",
+   //   .emettre = virtioNetEmettre
 };
 
 /**
- * @brief Initialisation d'un périphérique réseau virtio
- *
- * Séquence d'après [3] page 25 et section 2.2.1 (voir aussi [1]
- * section 3 mais en restant prudent !)
- *
- *   WARNING : pour le moment je n'en initialise qu'un !!!
- *
+ * @brief Création des buffers de la file de réception
  */
-static
-int virtioNetInitPeripherique(int PCINumeroPeripherique)
+static void virtioNetAllouerBuffersReception(VirtioFileVirtuelle * fr)
 {
-   PCIEquipement       * pciEquip = PCIEquipementNumero(PCINumeroPeripherique);
-   // WARNING, va le chercher dans le virtio
-  
-   uint8_t               addr;
-   void                * pointeur; // Pour allouer de la mémoire en
-				   // réception
-
-   VirtioFileVirtuelle * fr, *fe;
-   VirtioDescripteurBuffer ** tableDescripteurs;
-   
-   // L'interface que l'on initialise
-   ReseauInterface * reseauInterface;
-   uint8_t           adresseMAC[6];
-
-   
-   // Essayons d'allouer l'interface
-   reseauInterface = (ReseauInterface *)kmalloc(sizeof(ReseauInterface));
-   if (reseauInterface == NULL) {
-      return -ENOMEM;
-   }
-   printk_debug(DBG_KERNEL_NET, "Interface allouee !\n");
-
-   // Pour retrouver les propriétés virtio
-   leSeulVirtioReseau->virtioPeripherique = (VirtioPeripherique *) kmalloc(sizeof(VirtioPeripherique));
-   if (leSeulVirtioReseau->virtioPeripherique == NULL) {
-      return -ENOMEM;
-   }
-   
-   // On renseigne la structure
-   virtioInitPeripheriquePCI(leSeulVirtioReseau->virtioPeripherique,
-                             PCINumeroPeripherique,
-                             VIRTIO_NET_F_GUEST_CSUM  // C'est pas moi qui check
-                           | VIRTIO_NET_F_GUEST_TSO4  // Je ne fais pas de TSO
-	                   | VIRTIO_NET_F_GUEST_TSO6
-                           | VIRTIO_NET_F_GUEST_UFO   // Pas d'UFO svp
-                           | VIRTIO_NET_F_MRG_RXBUF   // Je ne merge pas les buffers
-                           | VIRTIO_NET_F_CTRL_VQ,    // Pas de canal de contrôle
-			     leSeulVirtioReseau);
-
-   printk_debug(DBG_KERNEL_NET, "Peripherique PCI initialise !\n");
-
-   // On va tout de suite remplir la file de réception de
-   // buffers ([3] page 26 point 5)
-   fr = &(leSeulVirtioReseau->virtioPeripherique->filesVirtuelles[VR_FILE_RECEPTION]);
+   void *pointeur;
+   VirtioDescripteurBuffer *b1, *b2;
 
    // ATTENTION ici je tente de passer des trames de taille max uniquement
    // d'où VIRTIO_TAILLE_TRAME_MAX qui remplace sizeof ...
@@ -320,8 +271,6 @@ int virtioNetInitPeripherique(int PCINumeroPeripherique)
    // les initialiser, puis les fournir au périphérique.
    // On va construire des chaines de 2 buffers, d'où le taille/2
    for (int n = 0; n < fr->taille/2; n++) {
-      VirtioDescripteurBuffer *b1, *b2;
-
       // On récupère les descripteurs libres
       b1 = virtioFileBufferLibre(fr);
       assert(b1 != NULL);
@@ -334,11 +283,7 @@ int virtioNetInitPeripherique(int PCINumeroPeripherique)
       b1->longueur = sizeof(VirtioReseauEntete);
       b1->suivant = virtioFileBufferIndice(fr, b2);
       b1->flags = VRING_DESC_F_WRITE | VRING_DESC_F_NEXT; // Une chaine
-      if (n == 0) {
-        printk_debug(DBG_KERNEL_NET,
-                     "PrB lg=%d (%d), fl=%d (%d), nx=%d\n",
-                     b1->longueur, sizeof(VirtioReseauEntete), b1->flags, VRING_DESC_F_WRITE, b1->suivant); 
-      }
+
       pointeur += sizeof(VirtioReseauEntete);
 
       // On construit le second pour la trame
@@ -359,18 +304,29 @@ int virtioNetInitPeripherique(int PCINumeroPeripherique)
    }
    barriereMemoire();
    virtioFilePrevenir(fr);
+}
 
-   // Pour la file d'émission, on va juste initialiser les buffers
+/**
+ * @brief Création des buffers de la file d'émission
+ */
+static void virtioNetAllouerBuffersEmission(VirtioFileVirtuelle *fe)
+{
+   void *pointeur;
+   VirtioDescripteurBuffer *b1, *b2;
+   VirtioDescripteurBuffer ** tableDescripteurs;
+ 
+   // Pour la file d'émission, on va juste initialiser les
+   // buffers. Ils sont considérés comme libres et  ils vont le rester
+   // pour le moment.
    fe = &(leSeulVirtioReseau->virtioPeripherique->filesVirtuelles[VR_FILE_EMISSION]);
-   pointeur = allouerPages(NB_PAGES(fr->taille*(sizeof(VirtioReseauEntete)
+   pointeur = allouerPages(NB_PAGES(fe->taille*(sizeof(VirtioReseauEntete)
 						+ VIRTIO_TAILLE_TRAME_MAX)/2));
    assert(pointeur != NULL); // WARNING à traiter
 
    // On doit conserver les descripteurs le temps de l'init
    tableDescripteurs = (VirtioDescripteurBuffer**)kmalloc(fe->taille*sizeof(VirtioDescripteurBuffer*)/2);
 		       
-   for (int n = 0; n < fr->taille/2; n++) {
-      VirtioDescripteurBuffer *b1, *b2;
+   for (int n = 0; n < fe->taille/2; n++) {
 
       // On récupère les descripteurs libres
       b1 = virtioFileBufferLibre(fe);
@@ -400,46 +356,93 @@ int virtioNetInitPeripherique(int PCINumeroPeripherique)
    }
    
    // On remet les buffers dans la liste des libres
-   for (int n = 0; n < fr->taille/2; n++) {
+   for (int n = 0; n < fe->taille/2; n++) {
       virtioFileLibererBuffer(fe, tableDescripteurs[n]);
    }
-   kfree(tableDescripteurs);
+   kfree(tableDescripteurs);  
+}
 
-   // La fonction de traitement d'un buffer émis
+/**
+ * @brief Initialisation d'un périphérique réseau virtio
+ *
+ * Séquence d'après [3] page 25 et section 2.2.1 (voir aussi [1]
+ * section 3 mais en restant prudent !)
+ *
+ *   WARNING : pour le moment je n'en initialise qu'un !!!
+ *
+ */
+static
+int virtioNetInitPeripherique(int PCINumeroPeripherique)
+{
+   PCIEquipement       * pciEquip;  
+   uint8_t               addr;
+   
+   // L'interface que l'on initialise
+   ReseauInterface * reseauInterface;
+   uint8_t           adresseMAC[6];
+
+   // Les files d'émission et réception
+   VirtioFileVirtuelle *fe, *fr;
+   
+   // Essayons d'allouer l'interface
+   reseauInterface = (ReseauInterface *)kmalloc(sizeof(ReseauInterface));
+   if (reseauInterface == NULL) {
+      return -ENOMEM;
+   }
+   printk_debug(DBG_KERNEL_NET, "Interface allouee !\n");
+
+   // Pour retrouver les propriétés virtio
+   leSeulVirtioReseau->virtioPeripherique = (VirtioPeripherique *) kmalloc(sizeof(VirtioPeripherique));
+   if (leSeulVirtioReseau->virtioPeripherique == NULL) {
+      return -ENOMEM;
+   }
+   
+   // On renseigne la structure
+   virtioInitPeripheriquePCI(
+       leSeulVirtioReseau->virtioPeripherique, PCINumeroPeripherique,
+       VIRTIO_NET_F_GUEST_CSUM       // C'est pas moi qui check
+           | VIRTIO_NET_F_GUEST_TSO4 // Je ne fais pas de TSO
+           | VIRTIO_NET_F_GUEST_TSO6 | VIRTIO_NET_F_GUEST_UFO // Pas d'UFO svp
+           | VIRTIO_NET_F_MRG_RXBUF // Je ne merge pas les buffers
+           | VIRTIO_NET_F_CTRL_VQ,  // Pas de canal de contrôle
+       leSeulVirtioReseau,
+       virtioNetGestionInt);
+
+   printk_debug(DBG_KERNEL_NET, "Peripherique PCI initialise !\n");
+
+   // On va tout de suite remplir les files de buffers. C'est
+   // nécessaire en réception, autant le faire aussi pour l'émission
+   // ([3] page 26 point 5)
+   fr = &(leSeulVirtioReseau->virtioPeripherique->filesVirtuelles[VR_FILE_RECEPTION]);
+   fe = &(leSeulVirtioReseau->virtioPeripherique->filesVirtuelles[VR_FILE_EMISSION]);
+   virtioNetAllouerBuffersReception(fr);
+   virtioNetAllouerBuffersEmission(fe);
+   printk_debug(DBG_KERNEL_NET, "Buffers alloues !\n");
+   
+   // On va utiliser en guise de partie basse la fonction générique de
+   // virtio : virtioPartieBasseGenerique. Elle a besoin d'une
+   // fonction de traitement qui sera apppliquée à chaque buffer
+   // utilisé avant de le redonner au périphérique ou de le déclarer libre.
+   // La fonction de traitement d'un buffer émis est NULL, car on n'a
+   // rien à faire sur un buffer que nous rend le périphérique.
    fe->traiterBuffer = NULL;
 
-   // La fonction de traitement d'un buffer reçu
+   // La fonction de traitement d'un buffer reçu est en revanche
+   // importante, puisque c'est finalement elle qui reçoit la trame.
    fr->traiterBuffer = virtioNetTraiterBufferRecu;
-       
-   //   printk("[7]Buffers fournis !\n");
-   printk_debug(DBG_KERNEL_NET, "Buffers fournis !\n");
-   
+
    // Lecture de l'adresse IEEE
+   pciEquip = leSeulVirtioReseau->virtioPeripherique->pciEquipement;
    for (int i = 0; i < 6; i++){
       inb((uint16_t)(pciEquip->adresseES + 0x14 + i), addr);
       adresseMAC[i] = addr;
    }
    printk_debug(DBG_KERNEL_NET, "MAC lue !\n");   
-   /*
-   printk("MAC@ = ");
-   for (int i = 0 ; i < 5 ; i++) {
-      printk("%x:", adresseMAC[i]);
-   }
-   printk("%x\n", adresseMAC[5]);
-   */
-   // On définit notre fonction de gestion des interruptions WARNING : via virtio ?
-   if (i8259aAjouterHandler(pciEquip->interruption,
-			virtioNetGestionInt,
-			leSeulVirtioReseau)){
-      printk(PRINTK_CRITIQUE "Trop de handler sur l'interruption %d\n", pciEquip->interruption);
-      paniqueNoyau("Pas possible");
-      return ENOENT;
-   }
 
-   // On initialise l'interface réseau, qui est de type Ethernet
+   // On initialise l'interface réseau, qui est de type Ethernet ... 
    ethernetInitialiserInterface(reseauInterface, adresseMAC);
 
-   // Nos spécificités liées à virtio
+   // ... mais avec des spécificités liées à virtio
    reseauInterface->pilote = &virtioPiloteReseau;
    reseauInterface->prive = leSeulVirtioReseau;
    leSeulVirtioReseau->reseauInterface = reseauInterface;
@@ -449,10 +452,9 @@ int virtioNetInitPeripherique(int PCINumeroPeripherique)
    reseauAjouterInterface(reseauInterface);
 
    // On peut maintenant autoriser les réceptions
-   leSeulVirtioReseau->nbItRecues = 0;
-   i8259aAutoriserIRQ(pciEquip->interruption);
-   virtioPeripheriqueAutoriserInterruption(leSeulVirtioReseau->virtioPeripherique); // ??
-
+   virtioPeripheriqueAutoriserInterruption(
+       leSeulVirtioReseau->virtioPeripherique);
+   
    printk_debug(DBG_KERNEL_NET, "Peripherique reseau initialise\n");
 
    return ESUCCES;
@@ -461,8 +463,6 @@ int virtioNetInitPeripherique(int PCINumeroPeripherique)
 /**
  * @brief Émission d'une trame via une interface ...
  */
-[[maybe_unused]]
-static
 void virtioNetEmettre(VirtioReseau * vr, BufferReseau * b, uint8_t * adresse)
 {
    VirtioDescripteurBuffer *be; // Pour l'entête virtio
@@ -530,8 +530,8 @@ int virtioNetInit(void)
 
    // Si on n'en trouve pas
    if (PCINumeroPeripherique < 0) {
-     printk_debug(DBG_KERNEL_NET, "Pas de peripherique reseau virtio\n");
-     return ENOENT;
+      printk_debug(DBG_KERNEL_NET, "Pas de peripherique reseau virtio\n");
+      return ENOENT;
    }
 
    // Si on a un périphérique, the show must go on !

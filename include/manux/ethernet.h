@@ -36,4 +36,9 @@ void ethernetInitialiserInterface(ReseauInterface * ire, uint8_t a[ETHERNET_ADDR
  */
 void ethernetInitialiserEntete(ReseauInterface * i, BufferReseau * b, uint8_t * a);
 
+/**
+ * @brief Comparaison d'addresse MAC
+ */
+booleen ethernetAdressesEgales(uint8_t * a1, uint8_t * a2);
+
 #endif

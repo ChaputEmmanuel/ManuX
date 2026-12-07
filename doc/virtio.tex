@@ -1,0 +1,69 @@
+%===============================================================================
+%
+%===============================================================================
+\section{Les périphériques virtio}
+
+(Description générale à faire)
+
+Chaque buffer est dans l'une des situations suivantes
+
+%-------------------------------------------------------------------------------
+%
+%-------------------------------------------------------------------------------
+\subsection{Mise en \oe{}uvre dans  \manux}
+
+   Les structures et fonctions permettant de manipuler un périphérique
+virtio sont défines dans \fichier{include/manux}{virtio}{h} et
+implantées dans \fichier{noyau}{virtio}{c}.
+
+\begin{itemize}
+   \item {\em Disponible} (sous-entendu pour le périphérique), il sera
+     alors listé dans le champ \lstinline!buffersDisponibles!.
+   \item {\em Utilisé} (sous-entendu par le périphérique), il sera
+    alors listé dans le champ \lstinline!buffersUtilises!.
+   \item {\em Libre}
+\end{itemize}
+
+%-------------------------------------------------------------------------------
+%
+%-------------------------------------------------------------------------------
+\subsection{Écriture d'un pilote dans \manux}
+
+   Voici comment un pilote de périphérique virtio doit utiliser ces
+divers éléments.
+
+\begin{itemize}
+   \item Pour chaque périphérique, une structure de type
+   \lstinline!VirtioPeripherique! doit être déclarée.
+\end{itemize}
+
+   Je décris ci-dessous un peu plus précisément ces diverses étapes.
+
+%...............................................................................
+%
+%...............................................................................
+\subsubsection{Déclaration}
+
+   Un périphérique virtio est défini par une structure de type
+\lstinline!VirtioPeripherique! (décrite dans
+\fichier{include/manux}{virtio}{h}). Cette structure contient en
+particulier un champ \lstinline!prive! qui permet de stoquer des
+données spécifique au type de périphérique (réseau, console, \ldots)
+
+%...............................................................................
+%
+%...............................................................................
+\subsubsection{Initialisation}
+
+   Pour trouver le ou les périphériques, le pilote doit utiliser la
+fonction \lstinline!PCIObtenirProchainEquipement()! qui va lui
+renvoyer l'indice d'un périphérique ou -1 s'il n'y en a plus.
+
+   Un périphérique virtio doit initialiser la structure
+\lstinline!VirtioPeripherique! en utilisant la fonction
+\lstinline!virtioInitPeripheriquePCI! 
+
+
+   Cette fonction va notemment initialiser les files virtuelles du
+périphérique mais {\bf les buffers ne sont pas alloués}, ce sera au
+pilote de s'en charger.

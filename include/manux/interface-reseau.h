@@ -14,8 +14,10 @@
 /**
  * @brief Description d'un pilote d'interface réseau
  */
+typedef struct _ReseauInterface ReseauInterface;
 typedef struct _ReseauPilote {
-   char * nom;
+   char *nom;
+   int (*emettre)(ReseauInterface i, BufferReseau * b);
 } ReseauPilote;
 
 /**

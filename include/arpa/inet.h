@@ -5,6 +5,8 @@
 #ifndef ARPA_DEF
 #define ARPA_DEF
 
+#include <manux/types.h>
+
 static inline uint16_t htons(uint16_t x)
 {
 #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__

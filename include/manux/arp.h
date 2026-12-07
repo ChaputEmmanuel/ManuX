@@ -5,7 +5,11 @@
 */
 #ifndef __ARP_DEF
 #define __ARP_DEF
+
 #include <manux/buffer-reseau.h>
+
+#define ARP_OP_REQUEST 1
+#define ARP_OP_REPLY   2
 
 /**
  * @brief Définition d'un entête ARP

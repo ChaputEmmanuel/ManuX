@@ -3,6 +3,10 @@
 %===============================================================================
 \section{Le réseau}
 
+   Comme beaucoup d'autres, cette section est en cours de
+construction, elle doit être restructurée, car elle n'est pas très
+claire.
+
 %-------------------------------------------------------------------------------
 %
 %-------------------------------------------------------------------------------
@@ -42,12 +46,40 @@ interruption dont le traitement est réalisé en deux temps
 
 
 \subsubsection{La partie haute}
-\subsubsection{La partie basses}
+\subsubsection{La partie basse}
 
 %-------------------------------------------------------------------------------
 %
 %-------------------------------------------------------------------------------
 \subsection{Mise en oeuve dans \manux}
+
+\subsubsection{Structure générale}
+
+   Les éléments de base sont définis dans
+\fichier{include/manux}{reseau}{h}  etimplantés dans
+\fichier{reseau}{reseau}{c}.
+
+   L'initialisation du système réseau est réalisé par la fonction
+\lstinline!reseauInitialiser! qui doit être invoquée assez tôt dans le
+démarrage (mais après l'initialisation de la gestion de la mémoire et
+de l'allocation \lstinline!kmalloc! si elle existe).
+
+Cette fonction réalise les opérations suivantes
+
+\begin{itemize}
+   \item Initialiser la liste des buffers réseau reçus.
+   \item Créer une tâche noyau de traitement des réceptions.
+\end{itemize}
+
+\subsubsection{Un pilote de périphériques}
+
+   Regardons ici l'exemple des périphériques réseau de type
+virtio. Le pilote pour ces équipements est défini dans
+\fichier{include/manux}{virtio-net}{h} et implanté dans
+\fichier{reseau}{virtio-net}{c}.
+  
+
+\subsubsection{Les parties basses}
 
    Dans \manux, la partie haute est réalisée dans un handler
 d'interruption classique, dont l'essentiel est écrit en C de façon
@@ -64,8 +96,7 @@ l'initialisation du réseau. Elle exécute le code de la fonction
 \lstinline!reseauTraiterReceptions!
 
    Dans le pilote \lstinline!virtio-net!, par exemple, c'est la
-fonction \lstinlien!virtioNetRecevoirTrame! qui implante la partie
+fonction \lstinline!virtioNetRecevoirTrame! qui implante la partie
 basse.
-
-
    
+

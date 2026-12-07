@@ -13,6 +13,8 @@
  * nécessaire !
  */
 
+#include "manux/i386.h"
+#include "manux/virtio.h"
 #include <manux/virtio-console.h>
 
 #include <manux/intel-8259a.h>  // pour les interruptions 
@@ -25,6 +27,8 @@
 #include <manux/debug.h>
 #include <manux/errno.h>
 #include <manux/string.h>
+
+#define NOUVELLE_API_VIRTIO
 
 /**
  * @brif Description d'un périphérique virtio console
@@ -115,52 +119,62 @@ void virtioConsoleGestionInt(void * pr)
 static
 int virtioConsoleInitPeripherique(int PCINumeroPeripherique)
 {
-   PCIEquipement       * pciEquip = PCIEquipementNumero(PCINumeroPeripherique);
    void                * pointeur; // Pour allouer de la mémoire en
 				   // réception
-   VirtioFileVirtuelle * fr;       // réception
-   // On va construire un tableau de buffers (et un de leurs
-   // longueurs) pour passer à virtioFournirBuffers
-   void                * buffers[1];
-   int                   longueurs[1];
+   VirtioFileVirtuelle * fe;       // File démission
+   VirtioFileVirtuelle * fr;       // File de réception
+   VirtioDescripteurBuffer * b;
 
    printk_debug(DBG_KERNEL_VIRTIO, "IN\n");
 
    // On renseigne la structure
-   virtioInitPeripheriquePCI(&(virtioConsole.virtioPeripherique),
-                             PCINumeroPeripherique,
-                             VIRTIO_CONSOLE_F_SIZE | VIRTIO_CONSOLE_F_MULTIPORT,
-                             &virtioConsole);
+   virtioInitPeripheriquePCI(
+          &(virtioConsole.virtioPeripherique), PCINumeroPeripherique,
+          VIRTIO_CONSOLE_F_SIZE | VIRTIO_CONSOLE_F_MULTIPORT, &virtioConsole,
+	  virtioConsoleGestionInt);
 
-   // La suite est à mettre dans virtio (ou à virer ?)
-   if (i8259aAjouterHandler(pciEquip->interruption,
-                            virtioConsoleGestionInt,
-			    &virtioConsole)){
-      printk(PRINTK_CRITIQUE "Trop de handler sur l'interruption %d\n", pciEquip->interruption);
-      paniqueNoyau("Pas possible");
-      return ENOENT;
-   }
-   i8259aAutoriserIRQ(pciEquip->interruption);
    virtioConsole.nbItRecues = 0;
    
-   // On ajoute des buffers sur la file d'entrée
+   // On va ajouter des buffers sur la file de réception
    fr = &(virtioConsole.virtioPeripherique.filesVirtuelles[VIRTIO_CONSOLE_PORT0_IN]);
 
    // Pas de malloc, ... WARNING : faire version avec malloc
-   pointeur = allouerPages(NB_PAGES(fr->taille*(1024)));
+   pointeur = allouerPages(NB_PAGES(fr->taille*(1024))); // WARNING hardcodé
 
+   // On alloue des buffers que l'on fournit au périphérique en réception
    for (int i = 0 ; i < fr->taille ; i++) {
-      buffers[0] = pointeur;
-      longueurs[0] = 1024;
-      pointeur += longueurs[0];
-
-      virtioFournirBuffers(&(virtioConsole.virtioPeripherique),
-			   VIRTIO_CONSOLE_PORT0_IN,
-            	           buffers, longueurs,
-                           1,
-		           VRING_DESC_F_WRITE);
+      b = virtioFileBufferLibre(fr);
+      assert(b != NULL);
+      b->adresse = (uint64_t)(uint32_t)pointeur;
+      b->longueur = 1024;  // WARNING hardcodé
+      b->suivant = NULL;
+      b->flags = VRING_DESC_F_WRITE;
+      pointeur +=  1024;  // WARNING hardcodé
+      // On le fournit au périphérique
+      virtioFileDonnerBuffer(fr, b);
    }
+   barriereMemoire();
+   virtioFilePrevenir(fr);
 
+   // Peuplons la file d'émission
+   fe = &(virtioConsole.virtioPeripherique.filesVirtuelles[VIRTIO_CONSOLE_PORT0_OUT]);   
+
+   // Pas de malloc, ... WARNING : faire version avec malloc
+   pointeur = allouerPages(NB_PAGES(fr->taille*(1024))); // WARNING hardcodé
+
+   // On alloue des buffers que l'on déclare libres
+   for (int i = 0 ; i < fe->taille ; i++) {
+      b = virtioFileBufferLibre(fe);
+      assert(b != NULL);
+      b->adresse = (uint64_t)(uint32_t)pointeur;
+      b->longueur = 1024;  // WARNING hardcodé
+      b->suivant = NULL;
+      b->flags = 0;
+      pointeur +=  1024;  // WARNING hardcodé
+
+      // On le déclare libre
+      virtioFileLibererBuffer(fr, b); 
+   }
    printk_debug(DBG_KERNEL_VIRTIO, "OUT\n");
 
    return ESUCCES;

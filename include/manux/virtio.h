@@ -157,6 +157,7 @@ typedef struct __attribute__((__packed__)) _VirtioFileVirtuelle {
    // encore redonnés (donc ils ne sont pas encore dans
    // buffersDisponibles).
    unsigned int              nbBuffersLibres;
+   uint16_t                  prochainBufferLibre;
    uint16_t                * buffersLibres;
 
    // Les deux informations suivantes permettent de savoir quelle
@@ -166,7 +167,7 @@ typedef struct __attribute__((__packed__)) _VirtioFileVirtuelle {
 } VirtioFileVirtuelle;
 
 /**
- * Description d'un périphérique virtio
+ * @brief Description d'un périphérique virtio
  */
 typedef struct __attribute__((__packed__)) _VirtioPeripherique {
    PCIEquipement       * pciEquipement;  // Pointeur sur les caractéristiques PCI
@@ -183,11 +184,11 @@ typedef struct __attribute__((__packed__)) _VirtioPeripherique {
  * @param vp      pointeur sur une structure déjà allouée (ou statique)
  * @param PCINum  l'identifiant PCI
  * @param masque  les caractéristiques à *ne pas* utiliser
+ * @param prive   pointeur vers uns structure spécifique
  */
-int virtioInitPeripheriquePCI(VirtioPeripherique * vp,
-                              int PCINum,
-                              uint32_t masque,
-                              void * prive);
+int virtioInitPeripheriquePCI(VirtioPeripherique *vp, int PCINum,
+                              uint32_t masque, void *prive,
+			      void (*handler)(void *));
 
 /**
  * @brief : Fournir un buffer au périphérique.

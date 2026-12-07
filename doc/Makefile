@@ -28,6 +28,8 @@ DOCS_PDF = index.pdf \
            registres-part.pdf \
            userland-part.pdf \
 	   coder-part.pdf  \
+           userland-part.pdf \
+           virtio-part.pdf \
            reseau-part.pdf
 
 DOCS_HT = $(DOCS_PDF:.pdf=.ht)

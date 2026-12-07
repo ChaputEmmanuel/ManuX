@@ -6,6 +6,9 @@
 #define VIRTIO_NET_DEF
 
 #include <manux/virtio.h>
+#include <manux/buffer-reseau.h>
+
+typedef struct VirtioReseau_t VirtioReseau;
 
 /**
  * @brief Initialisation des périphériques
@@ -21,5 +24,10 @@ int virtioNetInit(void);
 void virtioNetTestDeuxiemeEmission(void);
 
 void virtioReseauPoll(void);
+
+/**
+ * @brief Émission d'une trame via une interface ...
+ */
+void virtioNetEmettre(VirtioReseau *vr, BufferReseau *b, uint8_t *adresse);
 
 #endif

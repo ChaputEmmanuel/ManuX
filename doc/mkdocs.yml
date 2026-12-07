@@ -24,6 +24,7 @@ nav:
        - "Les outils de synchronisation" : synchronisation-part.md
        - "Le mode utilisateur" : userland-part.md
        - "Le sous système réseau" : reseau-part.md
+       - "Les périphériques virtio" : virtio-part.md
        
     - Le code :
        - "Doxygen" : doxy/html/index.html

@@ -4,6 +4,7 @@
  *
  *                                                             (C) Manu Chaput 2025-2026
  */
+#include "manux/types.h"
 #include <manux/debug.h>
 #include <manux/ethernet.h>
 #include <manux/buffer-reseau.h>
@@ -62,3 +63,18 @@ void ethernetInitialiserEntete(ReseauInterface * i, BufferReseau * b, uint8_t * 
    memcpy(entete->adresseSrc, i->adresse, ETHERNET_ADDR_LG);
      
 }
+
+/**
+ * @brief Comparaison d'addresse MAC
+ */
+booleen ethernetAdressesEgales(uint8_t *a1, uint8_t *a2)
+{
+   int n = 0;
+   booleen result = TRUE;
+
+   while ((n < 6) && result) {
+      result &= (a1[n] == a2[n]); 
+   }
+   return result;
+}
+
