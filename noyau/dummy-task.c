@@ -282,7 +282,21 @@ static void afficherSynchro(void)
    exclusionsMutuellesAfficherEtat();
 #endif
 }
-#endif // defined( MANUX_CONDITION_AUDIT) || defined (MANUX_EXCLUSION_MUTUELLE_AUDIT) 
+#endif // defined( MANUX_CONDITION_AUDIT) || defined
+       // (MANUX_EXCLUSION_MUTUELLE_AUDIT)
+
+/**
+ * @brief Affichage d'infos liées au réseau
+ */
+static void afficherInfosReseau(void) {
+   printkc("%c[37m* Interfaces reseau sur le systeme%c[0m\n\n", ASCII_ESC, ASCII_ESC);
+   reseauAfficherInterfaces();
+
+   printkc("\n\n%c[37m* Etat de la file de reception%c[0m\n\n", ASCII_ESC, ASCII_ESC);
+   reseauAfficherListeReception();
+}
+
+
 /*----------------------------------------------------------------------------*/
 /* Gestion des menus.                                                         */
 /*----------------------------------------------------------------------------*/
@@ -314,7 +328,7 @@ MenuDebogage menuDebogage[] = {
    {'m', kmallocAfficherStatistiques, "Voir l'etat des allocations memoire"},
 #endif // MANUX_KMALLOC_STAT
 #if defined(MANUX_BUFFER_RESEAU)
-   {'r', reseauAfficherListeReception, "Voir la liste de reception"},
+   {'r', afficherInfosReseau, "Informations reseau"},
 #endif // MANUX_BUFFER_RESEAU
 #if defined(MANUX_REGISTRE)
    {'s', registreSystemeAfficher, "Afficher le registre systeme"},

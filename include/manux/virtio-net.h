@@ -6,7 +6,13 @@
 #define VIRTIO_NET_DEF
 
 #include <manux/virtio.h>
+#include <manux/interface-reseau.h>
 #include <manux/buffer-reseau.h>
+
+/**
+ * @brief Déclaration de notre pilote
+ */
+extern ReseauPilote * virtioPiloteReseau;
 
 typedef struct VirtioReseau_t VirtioReseau;
 
@@ -19,15 +25,13 @@ typedef struct VirtioReseau_t VirtioReseau;
 int virtioNetInit(void);
 
 /**
- * @brief Cette fonction de test est appelée à disparaître
- */
-void virtioNetTestDeuxiemeEmission(void);
-
-void virtioReseauPoll(void);
-
-/**
  * @brief Émission d'une trame via une interface ...
  */
 void virtioNetEmettre(VirtioReseau *vr, BufferReseau *b, uint8_t *adresse);
+
+/**
+ * @brief  Consulter le nombre d'IT reçues
+ */
+int virtioReseauNbIT(VirtioReseau * vr);
 
 #endif

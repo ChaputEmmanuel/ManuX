@@ -642,7 +642,7 @@ void virtioFileLibererBuffer(VirtioFileVirtuelle *fv,
    fv->prochainBufferLibre = (fv->prochainBufferLibre + 1) % fv->taille;
    fv->nbBuffersLibres++;
 
-   printk_debug(DBG_KERNEL_ALL, "NbL=%d Nxt=%d (%d)\n", fv->nbBuffersLibres, fv->prochainBufferLibre, fv->taille);
+   printk_debug(DBG_KERNEL_VIRTIO, "NbL=%d Nxt=%d (%d)\n", fv->nbBuffersLibres, fv->prochainBufferLibre, fv->taille);
 }
 
 /**

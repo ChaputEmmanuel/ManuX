@@ -10,6 +10,7 @@
 #include <manux/buffer-reseau.h>
 
 #define MANUX_ADRESSE_MAC_LG_MAX 6
+#define MANUX_RES_INT_NOM_LG_MAX 16
 
 /**
  * @brief Description d'un pilote d'interface réseau
@@ -17,6 +18,7 @@
 typedef struct _ReseauInterface ReseauInterface;
 typedef struct _ReseauPilote {
    char *nom;
+   int nb;   // Le nombre d'interfaces
    int (*emettre)(ReseauInterface i, BufferReseau * b);
 } ReseauPilote;
 
@@ -26,7 +28,8 @@ typedef struct _ReseauPilote {
 typedef struct _ReseauInterface {
    ReseauPilote * pilote;
    void * prive;
-
+   char nom[MANUX_RES_INT_NOM_LG_MAX];
+  
    // La fonction suivante constitue la partie basse de la réception
    // d'une trame sur l'interface
    void (* recevoirTrame)(ReseauInterface *);
@@ -66,5 +69,22 @@ void interfaceReseauInitialiser(ReseauInterface * i);
 int reseauInterfaceEmettre(ReseauInterface * i,
 			   BufferReseau * b,
 			   uint8_t * adresse);
+
+typedef struct _ListeReseauInterface ListeReseauInterface;
+
+/**
+ * @brief Création d'une liste vide de buffers réseau
+ */
+ListeReseauInterface * listeReseauInterfaceCreer(void);
+
+/**
+ * @brief Insertion d'un buffer réseau à la fin d'une liste
+ */
+int listeReseauInterfaceInserer(ListeReseauInterface * l, ReseauInterface * b);
+
+/**
+ * @brief Une liste de buffers est-elle vide ?
+ */
+int listeReseauInterfaceVide(ListeReseauInterface * l);
 
 #endif

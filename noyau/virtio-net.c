@@ -7,7 +7,6 @@
 #include <manux/string.h>      // memcpy
 #include <manux/kmalloc-zs.h>
 #include <manux/virtio.h>
-#include <manux/interface-reseau.h>
 #include <manux/ethernet.h>
 #include <manux/kmalloc.h>
 #include <manux/virtio-net.h>
@@ -18,11 +17,11 @@
 #include <manux/io.h>           // outb
 #include <manux/debug.h>
 #include <manux/errno.h>
-
-#ifdef MANUX_RESEAU            // Est-ce que ça a vraiment du sens ?
+#include <manux/printk.h>       // sprintk
+#ifdef MANUX_RESEAU             // Est-ce que ça a vraiment du sens ?
 #   include <manux/reseau.h>
 #endif
-#ifdef MANUX_BUFFER_RESEAU     // Idem ? (un peu plus, à la limite)
+#ifdef MANUX_BUFFER_RESEAU      // Idem ? (un peu plus, à la limite)
 #   include <manux/buffer-reseau.h>
 #endif
 
@@ -87,27 +86,6 @@ typedef struct __attribute__((__packed__)) _VirtioReseauEntete {
 VirtioReseau _virtioReseau;
 VirtioReseau * leSeulVirtioReseau = &_virtioReseau;
 
-
-/**
- * WARNING : Une affreuse trame ARP requete
- */
-uint8_t requeteARP[] = {
-      0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xc0, 0xff,
-      0xee, 0xde, 0xad, 0xbe, 0x08, 0x06, 0x00, 0x01,
-      0x08, 0x00, 0x06, 0x04, 0x00, 0x01, 0xc0, 0xff,
-      0xee, 0xde, 0xad, 0xbe, 0x0a, 0x00, 0x02, 0x0f,
-      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0a, 0x00,
-      0x02, 0x02
-   };
-uint8_t requeteARP2[] = {
-      0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xc0, 0xff,
-      0xee, 0xde, 0xad, 0xbe, 0x08, 0x06, 0x00, 0x01,
-      0x08, 0x00, 0x06, 0x04, 0x00, 0x01, 0xc0, 0xff,
-      0xee, 0xde, 0xad, 0xbe, 0x0a, 0x00, 0x02, 0x0f,
-      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0a, 0x00,
-      0x02, 0x02
-   };
-
 /**
  * @brief Affichage d'un paquet
  */
@@ -148,8 +126,7 @@ void virtioNetRecevoirTrame(ReseauInterface * ir)
  * C'est cette fonction qui sera invoqué par la partie basse générique
  * lors de la mise à disposition d'un buffer sur la file de réception.
  */
-void virtioNetTraiterBufferRecu(VirtioFileVirtuelle * fvr,
-                                VirtioDescripteurBuffer * vdb);
+static
 void virtioNetTraiterBufferRecu(VirtioFileVirtuelle * fvr,
                                 VirtioDescripteurBuffer * vdb)
 {
@@ -177,29 +154,8 @@ void virtioNetTraiterBufferRecu(VirtioFileVirtuelle * fvr,
 		vr->nbItRecues, vdbTrame->longueur);
 
    vr->reseauInterface->nbReceptions ++;
-   
 }
 
-
-/**
- * @brief
-static
-void virtioNetRecevoirTramePartieBasse(void * _vr)
-{
-   VirtioReseau * vr = (VirtioReseau *)_vr;
-  
-   printk("C'est triste je ne fais rien avec %d!\n", vr);
-}
- */
-
-/**
- * @brief
-
-void virtioReseauPoll(void)
-{
-  virtioNetRecevoirTrame(&leSeulVirtioReseau);
-}
- */
 /**
  * @brief Handler de l'interruption
  *
@@ -222,7 +178,7 @@ void virtioNetGestionInt(void * pr)
    // traiter cette interruption. Sinon, on arrête de suite pour
    // laisser la main au périphérique concerné
    if (isr & 0x1) {
-     printkc("--Inter---\n");
+     //printkc("--Inter---\n");   A FAIRE : AFFICHER état interfaces
       // On ne veut plus être embêté
       virtioPeripheriqueInterdireInterruption(vr->virtioPeripherique);
 
@@ -233,12 +189,14 @@ void virtioNetGestionInt(void * pr)
 
 
 /**
- * @brief Description du pilote virtio
+ * @brief Description du pilote virtio (en statique pour éviter un
+ * kmalloc pour juste ça !
  */
-ReseauPilote virtioPiloteReseau = {
+ReseauPilote _virtioPiloteReseau = {
    .nom = "virtio-net",
    //   .emettre = virtioNetEmettre
 };
+ReseauPilote * virtioPiloteReseau = &_virtioPiloteReseau;
 
 /**
  * @brief Création des buffers de la file de réception
@@ -433,7 +391,11 @@ int virtioNetInitPeripherique(int PCINumeroPeripherique)
    ethernetInitialiserInterface(reseauInterface, adresseMAC);
 
    // ... mais avec des spécificités liées à virtio
-   reseauInterface->pilote = &virtioPiloteReseau;
+   reseauInterface->pilote = virtioPiloteReseau;
+   snprintk(reseauInterface->nom, MANUX_RES_INT_NOM_LG_MAX, "%s-%d",
+            virtioPiloteReseau->nom, virtioPiloteReseau->nb);
+   virtioPiloteReseau->nb++;
+
    reseauInterface->prive = leSeulVirtioReseau;
    leSeulVirtioReseau->reseauInterface = reseauInterface;
    reseauInterface->recevoirTrame = virtioNetRecevoirTrame;
@@ -491,9 +453,12 @@ void virtioNetEmettre(VirtioReseau * vr, BufferReseau * b, uint8_t * adresse)
    memcpy((void*)(uint32_t)bt->adresse, b->donnees, b->taille);
    bt->longueur = b->taille;
    printk_debug(DBG_KERNEL_NET, "On emet une trame de longueur %d\n", b->taille);
+
    // On fournit la chaîne et on notifie
    virtioFileDonnerBuffer(f, be);
    virtioFilePrevenir(f);
+
+   vr->reseauInterface->nbEmissions++;
 
    printk_debug(DBG_KERNEL_NET, "OUT\n");
 } 
@@ -506,13 +471,13 @@ void virtioNetEmettre(VirtioReseau * vr, BufferReseau * b, uint8_t * adresse)
  */
 int virtioNetInit(void) {
 
-  //  uint8_t broadcast[6] = {0xFF};
    int PCINumeroPeripherique;
   
    printk_debug(DBG_KERNEL_NET, "IN\n");
 
    // On s'identifie comme pilote réseau
-   reseauEnregistrerPilote(&virtioPiloteReseau);
+   virtioPiloteReseau = &_virtioPiloteReseau;
+   reseauEnregistrerPilote(virtioPiloteReseau);
 
    // On va chercher un peripherique virtio net
    printk_debug(DBG_KERNEL_NET, "Je cherche un PCI vendeur/Id %d/%d\n",
@@ -534,17 +499,12 @@ int virtioNetInit(void) {
       printk_debug(DBG_KERNEL_NET, "Peripherique initialise !\n");
    }
 
-   // Test d'émission
-   //   virtioNetEmettre(leSeulVirtioReseau, requeteARP, broadcast);
-
    printk_debug(DBG_KERNEL_NET, "out\n");
    return ESUCCES;
 }
 
-//Pour voir si je peux en faire 2 et avoir 2 IT
-void virtioNetTestDeuxiemeEmission(void)
+// Consulter le nombre d'IT reçues
+int virtioReseauNbIT(VirtioReseau * vr)
 {
-   printk_debug(DBG_KERNEL_NET, "in\n");
-   //   virtioNetEmettre(&virtioReseau, requeteARP2);
-   printk_debug(DBG_KERNEL_NET, "out\n");
+   return vr->nbItRecues;
 }

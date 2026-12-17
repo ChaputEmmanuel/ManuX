@@ -115,7 +115,7 @@ typedef struct _Tache {
  * @brief Chaque tâche pourra voir les infos la concernant via cette
  * variable
  */
-extern Tache * tacheCourante;
+//extern Tache * tacheCourante;
 
 /**
  * @brief Création d'une nouvelle tâche.

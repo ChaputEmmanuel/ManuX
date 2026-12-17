@@ -5,6 +5,7 @@
  *                                                                  (C) Manu Chaput 2025
  */
 #include <manux/interface-reseau.h>
+#include <manux/virtio-net.h>     // Pour affichage
 #include <manux/reseau.h>
 #include <manux/buffer-reseau.h>
 #include <manux/debug.h>
@@ -23,6 +24,12 @@
  */
 static ReseauInterface * interfacesReseau[MANUX_RESEAU_NBMAX_INTERFACES];
 static int nbInterfacesReseau = 0;
+
+/**
+ * WARNING j'envisage de gérer ça dans une liste, mais est-ce utile/pertinent ?
+ * si oui la structure suivante doit remplacer la table interfacesReseau
+ */
+static ListeReseauInterface *listeDesInterfaces;
 
 /**
  * @brief Réception d'un paquet sur le système
@@ -118,6 +125,10 @@ void reseauInitialiser(void)
 {
    printk_debug(DBG_KERNEL_NET, "Initialisation du sous systeme reseau\n");
 
+   // Une liste des interfaces du système
+   listeDesInterfaces = listeReseauInterfaceCreer();
+   
+   // Une liste des buffers reçus
    listeBuffersRecus = listeBufferReseauCreer();
    
 #ifdef MANUX_TACHES
@@ -145,4 +156,42 @@ void reseauAjouterInterface(ReseauInterface * i)
 void reseauAfficherListeReception()
 {
    listeBufferReseauAfficher(listeBuffersRecus);
+}
+
+/**
+ * @brief Affichage de l'état des interfaces
+ */
+void reseauAfficherInterfaces(void)
+{
+   int n;
+   ReseauInterface *i;
+
+#ifdef MANUX_VIRTIO_NET
+   VirtioReseau * vr;
+#endif
+
+   for (n = 0; n < nbInterfacesReseau; n++) {
+      i = interfacesReseau[n];
+      printkc("%s : %d out %d in\n", i->nom,
+	i->nbEmissions, i->nbReceptions);
+      if (i->lgAdresse) {
+         printkc("        Addr ");
+         for (int a = 0; a < i->lgAdresse; a++) {
+            printkc("%2x", i->adresse[a]);
+	    if (a<i->lgAdresse - 1){printkc(":");}
+         }
+         printkc("\n");
+      }
+
+#ifdef MANUX_VIRTIO_NET
+      if (i->pilote == virtioPiloteReseau) {
+	vr = (VirtioReseau *)i->prive;
+        printkc("        Inter : %d\n",
+		virtioReseauNbIT(vr));
+      }
+
+      // A faire : afficher les files 
+#endif
+   }
+    
 }

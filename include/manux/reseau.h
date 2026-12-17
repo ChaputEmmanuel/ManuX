@@ -36,4 +36,9 @@ void reseauAfficherListeReception(void);
  */
 void reseauRecevoirPaquet(BufferReseau *b);
 
+/**
+ * @brief Affichage de l'état des interfaces
+ */
+void reseauAfficherInterfaces(void);
+
 #endif
