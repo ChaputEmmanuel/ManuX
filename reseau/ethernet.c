@@ -49,8 +49,6 @@ void ethernetInitialiserEntete(ReseauInterface * i, BufferReseau * b, uint8_t * 
 {
    EthernetEntete * entete;
 
-   interfaceReseauInitialiser(i);
-   
    // L'entête doit se placer au début du buffer, il faut donc
    // réserver de la place pour cela
    b->enteteLiaison = bufferReseauEtendreDebut(b, sizeof(EthernetEntete));

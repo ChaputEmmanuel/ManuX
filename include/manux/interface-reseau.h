@@ -8,6 +8,9 @@
 #define MANUX_RESEAU_INTERFACE
 
 #include <manux/buffer-reseau.h>
+#ifdef MANUX_KMALLOC
+#   include <manux/kmalloc.h>
+#endif
 
 #define MANUX_ADRESSE_MAC_LG_MAX 6
 #define MANUX_RES_INT_NOM_LG_MAX 16
@@ -24,6 +27,8 @@ typedef struct _ReseauPilote {
 
 /**
  * @brief Définition d'une interface réseau générale
+ *
+ * WARNING à cacher dans le .c si possible
  */
 typedef struct _ReseauInterface {
    ReseauPilote * pilote;
@@ -55,9 +60,9 @@ typedef struct _ReseauInterface {
 void reseauEnregistrerPilote(ReseauPilote * p);
 
 /**
- * @brief Initialisation d'une interface
+ * @brief Création d'une interface
  */
-void interfaceReseauInitialiser(ReseauInterface * i);
+ReseauInterface * interfaceReseauCreer(void);
 
 /**
  * @brief Émission d'une trame via une interface réseau
@@ -69,6 +74,42 @@ void interfaceReseauInitialiser(ReseauInterface * i);
 int reseauInterfaceEmettre(ReseauInterface * i,
 			   BufferReseau * b,
 			   uint8_t * adresse);
+/**
+ * @brief Trouver une interface par son nom
+ */
+ReseauInterface * reseauInterfaceChercherParNom(char * nom);
+
+/**
+ * @brief Exécution des parties basses de réception de trames
+ */
+void interfacesReseauTraiterPartiesBasses(void);
+
+/**
+ * @brief Afficher l'état d'une interface avec printkc
+ */
+void reseauAfficherInterface(ReseauInterface *i);
+
+/**
+ * @brief Affichage de l'état des interfaces via printkc
+ */
+void reseauAfficherInterfaces(void);
+
+#ifndef MANUX_KMALLOC
+
+// Sans kmalloc, on va gérer les interfaces dans un tableau
+#ifndef MANUX_RESEAU_NBMAX_INTERFACES 
+#   define  MANUX_RESEAU_NBMAX_INTERFACES 8
+#endif
+
+/**
+ * @brief Tableau des interfaces réseau du système
+ */
+exern ReseauInterface * interfacesReseau[MANUX_RESEAU_NBMAX_INTERFACES];
+extern int nbInterfacesReseau = 0;
+
+#else
+
+// Si on a kmalloc, on va gérer des listes d'interfaces
 
 typedef struct _ListeReseauInterface ListeReseauInterface;
 
@@ -78,7 +119,7 @@ typedef struct _ListeReseauInterface ListeReseauInterface;
 ListeReseauInterface * listeReseauInterfaceCreer(void);
 
 /**
- * @brief Insertion d'un buffer réseau à la fin d'une liste
+ * @brief Insertion d'une interface à la fin d'une liste
  */
 int listeReseauInterfaceInserer(ListeReseauInterface * l, ReseauInterface * b);
 
@@ -86,5 +127,13 @@ int listeReseauInterfaceInserer(ListeReseauInterface * l, ReseauInterface * b);
  * @brief Une liste de buffers est-elle vide ?
  */
 int listeReseauInterfaceVide(ListeReseauInterface * l);
+
+/**
+ * @brief La liste des interfaces réseau
+ */
+extern ListeReseauInterface * lesInterfacesReseau;
+
+#endif // MANUX_KMALLOC
+
 
 #endif

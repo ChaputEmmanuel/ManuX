@@ -2,8 +2,9 @@
  * @file reseau/reseau.c
  * @brief Implantation des éléments principaux du sous système réseau
  *
- *                                                                  (C) Manu Chaput 2025
+ *                                                             (C) Manu Chaput 2025-2026
  */
+#include <manux/kmalloc.h>
 #include <manux/interface-reseau.h>
 #include <manux/virtio-net.h>     // Pour affichage
 #include <manux/reseau.h>
@@ -15,21 +16,11 @@
 #   include <manux/tache.h>
 #endif
 
-#ifndef MANUX_RESEAU_NBMAX_INTERFACES 
-#   define  MANUX_RESEAU_NBMAX_INTERFACES 8
-#endif
-
 /**
- * @brief Les interfaces réseau du système
+ * @brief La liste des buffers qui ont été reçus mais non encore
+ * traités 
  */
-static ReseauInterface * interfacesReseau[MANUX_RESEAU_NBMAX_INTERFACES];
-static int nbInterfacesReseau = 0;
-
-/**
- * WARNING j'envisage de gérer ça dans une liste, mais est-ce utile/pertinent ?
- * si oui la structure suivante doit remplacer la table interfacesReseau
- */
-static ListeReseauInterface *listeDesInterfaces;
+ListeBufferReseau * listeBuffersRecus = NULL;
 
 /**
  * @brief Réception d'un paquet sur le système
@@ -56,12 +47,6 @@ void reseauRecevoirPaquet(BufferReseau *b)
 }
 
 /**
- * @brief La liste des buffers qui ont été reçus mais non encore
- * traités 
- */
-ListeBufferReseau * listeBuffersRecus = NULL;
-
-/**
  * @brief La fonction de traitement dun buffer qui a été reçu
 
 static void reseauAguillerBuffer(BufferReseau *b) {
@@ -79,20 +64,6 @@ static void reseauAguillerBuffer(BufferReseau *b) {
    reseauRecevoirPaquet(b);
 }
  */
-/**
- * @brief Exécution des parties basses de réception de trames
- */
-static void reseauTraiterPartiesBasses(void) {
-   int n;
-   ReseauInterface * i;
-
-   for (n = 0; n < nbInterfacesReseau; n++) {
-      i = interfacesReseau[n];
-      if (i->receptionEnAttente) {
-         i->recevoirTrame(i);
-      }
-   }
-}
 
 /**
  * @brief La fonction en charge de recevoir et aiguiller tous les
@@ -108,7 +79,7 @@ void reseauTraiterReceptions(void)
    printk_debug(DBG_KERNEL_NET, "Traitement de la file de reception reseau ...\n");
 
    while (1) {
-      reseauTraiterPartiesBasses();
+      interfacesReseauTraiterPartiesBasses();
       if (!listeBufferReseauVide(listeBuffersRecus)) {
 	 br = listeBufferReseauExtraire(listeBuffersRecus);
          reseauRecevoirPaquet(br);
@@ -125,9 +96,11 @@ void reseauInitialiser(void)
 {
    printk_debug(DBG_KERNEL_NET, "Initialisation du sous systeme reseau\n");
 
+#ifdef MANUX_KMALLOC
    // Une liste des interfaces du système
-   listeDesInterfaces = listeReseauInterfaceCreer();
-   
+   lesInterfacesReseau = listeReseauInterfaceCreer();
+#endif  // Sinon c'est un tableau initialisé à sa déclaration
+
    // Une liste des buffers reçus
    listeBuffersRecus = listeBufferReseauCreer();
    
@@ -143,14 +116,6 @@ void reseauInitialiser(void)
 }
 
 /**
- * @brief Ajout d'une nouvelle interface réseau
- */
-void reseauAjouterInterface(ReseauInterface * i)
-{
-   interfacesReseau[nbInterfacesReseau++] = i;
-}
-
-/**
  * @brief Affichage de la liste de buffers de réception
  */
 void reseauAfficherListeReception()
@@ -158,40 +123,3 @@ void reseauAfficherListeReception()
    listeBufferReseauAfficher(listeBuffersRecus);
 }
 
-/**
- * @brief Affichage de l'état des interfaces
- */
-void reseauAfficherInterfaces(void)
-{
-   int n;
-   ReseauInterface *i;
-
-#ifdef MANUX_VIRTIO_NET
-   VirtioReseau * vr;
-#endif
-
-   for (n = 0; n < nbInterfacesReseau; n++) {
-      i = interfacesReseau[n];
-      printkc("%s : %d out %d in\n", i->nom,
-	i->nbEmissions, i->nbReceptions);
-      if (i->lgAdresse) {
-         printkc("        Addr ");
-         for (int a = 0; a < i->lgAdresse; a++) {
-            printkc("%2x", i->adresse[a]);
-	    if (a<i->lgAdresse - 1){printkc(":");}
-         }
-         printkc("\n");
-      }
-
-#ifdef MANUX_VIRTIO_NET
-      if (i->pilote == virtioPiloteReseau) {
-	vr = (VirtioReseau *)i->prive;
-        printkc("        Inter : %d\n",
-		virtioReseauNbIT(vr));
-      }
-
-      // A faire : afficher les files 
-#endif
-   }
-    
-}

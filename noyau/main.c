@@ -27,6 +27,7 @@
 #include <manux/appelsysteme.h>
 #include <manux/pci.h>
 #include <manux/reseau.h>
+#include <manux/ipv4.h>
 #include <manux/ramdisk.h>
 #include <manux/printk.h>
 #include <manux/debug.h>
@@ -135,10 +136,7 @@ void startManuX(void)
    // On initialise le sous-système réseau
    printk_debug(DBG_KERNEL_START, "Initialisation du reseau ...\n");
    reseauInitialiser();
-
-   // Initialisation du bus PCI
-   printk_debug(DBG_KERNEL_START, "Initialisation du bus PCI ...\n");
-   PCIEnumerationDesEquipements();
+   
    /*
    printk_debug(DBG_KERNEL_START, "Initialisation de virtio console ...\n");
    if (virtioConsoleInitialisation(&iNoeudVirtioConsole) == ESUCCES) {
@@ -146,11 +144,19 @@ void startManuX(void)
       journalAffecterFichier(&fichierVirtioConsole);
    }
    */
+   // Initialisation du bus PCI
+   printk_debug(DBG_KERNEL_START, "Initialisation du bus PCI ...\n");
+   PCIEnumerationDesEquipements();
+
    // Le pilote réseau virtio
    printk_debug(DBG_KERNEL_START, "Initialisation de virtio net ...\n");
    if (virtioNetInit() != ESUCCES) {
       printk_debug(DBG_KERNEL_START, "Impossible d'initialiser periph reseau ...\n");
    }
+
+   // On peut maintenant initialiser IPv4
+   printk_debug(DBG_KERNEL_START, "Initialisation de IPv4 ...\n");
+   iPv4Initialiser();
 
    // On va maintenant faire de la tâche en cours une tâche "banale"
    printk_debug(DBG_KERNEL_START, "On se dote d'une console\n");

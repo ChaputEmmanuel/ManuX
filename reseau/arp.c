@@ -1,24 +1,26 @@
 /**
  * @file reseau/arp.c
-   @brief Implantation des fonctions ARP
-                                                              (C) Chaput E. 2026
-*/
+ * @brief Implantation des fonctions ARP
+ *                                                            (C) Chaput E. 2026
+ */
 #include "manux/buffer-reseau.h"
-#include "manux/string.h"
 #include <manux/debug.h>
 #include <manux/ethernet.h>
 #include <arpa/inet.h>
+#include <manux/ipv4.h>
 #include <manux/interface-reseau.h>
 #include <manux/virtio-net.h>
 #include <manux/printk.h>
 #include <manux/arp.h>
+#include <manux/string.h>
 
-#define IPV4_ADDR_LG 4
+ uint8_t monIP[] = {10, 0, 1, 2};
+//uint8_t monIP[] = {192, 168, 56, 2};
 
-uint8_t monIP[] = {10, 0, 1, 2};
-
-booleen IPAdressesEgales(uint8_t *a1, uint8_t *a2);
-
+ /**
+  * @brief Comparer deux adresses IPv4
+  */
+static
 booleen IPAdressesEgales(uint8_t *a1, uint8_t *a2)
 {
    booleen result = TRUE;
@@ -45,10 +47,10 @@ void arpRecevoir(BufferReseau *b)
    
    uint8_t * adMacCi;
    uint8_t * adResCi;
-   
+
    printkc("ARP recu : {H=%d, P=0x%x, Hl=%d, Pl=%d, op=%d\n",
-           ntohs(ae->typeLiaison), ntohs(ae->typeReseau),
-           ae->lgLiaison, ae->lgReseau, ntohs(ae->operation));
+           ntohs(ae->typeLiaison), ntohs(ae->typeReseau), ae->lgLiaison,
+           ae->lgReseau, ntohs(ae->operation));
    printkc("   from %x:%x:%x:%x:%x:%x to %x:%x:%x:%x:%x:%x\n",
            eh->adresseSrc[0], eh->adresseSrc[1], eh->adresseSrc[2],
            eh->adresseSrc[3], eh->adresseSrc[4], eh->adresseSrc[5],
@@ -66,7 +68,17 @@ void arpRecevoir(BufferReseau *b)
    adMacCi = adResEm + ae->lgReseau;
    adResCi = adMacCi + ae->lgLiaison;
 
-   printkc("   adResCi = %d.%d.%d.%d adResEm = %d.%d.%d.%d\n",
+   printkc("   @dst %x%x:%x%x:%x%x:%x%x:%x%x:%x%x @src "
+           "%x%x:%x%x:%x%x:%x%x:%x%x:%x%x\n",adMacCi[0] /
+               16,
+           adMacCi[0] % 16, adMacCi[1] / 16, adMacCi[1] % 16, adMacCi[2] / 16,
+           adMacCi[2] % 16, adMacCi[3] / 16, adMacCi[3] % 16, adMacCi[4] / 16,
+           adMacCi[4] % 16, adMacCi[5] / 16, adMacCi[5] % 16, adMacEm[0] / 16,
+           adMacEm[0] % 16, adMacEm[1] / 16, adMacEm[1] % 16, adMacEm[2] / 16,
+           adMacEm[2] % 16, adMacEm[3] / 16, adMacEm[3] % 16, adMacEm[4] / 16,
+           adMacEm[4] % 16, adMacEm[5] / 16, adMacEm[5] % 16);
+
+  printkc("   adResCi = %d.%d.%d.%d adResEm = %d.%d.%d.%d\n",
 	   adResCi[0], adResCi[1], adResCi[2], adResCi[3],
 	   adResEm[0], adResEm[1], adResEm[2], adResEm[3]);
 

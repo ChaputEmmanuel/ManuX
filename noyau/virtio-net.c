@@ -332,8 +332,8 @@ int virtioNetInitPeripherique(int PCINumeroPeripherique)
    // Les files d'émission et réception
    VirtioFileVirtuelle *fe, *fr;
    
-   // Essayons d'allouer l'interface
-   reseauInterface = (ReseauInterface *)kmalloc(sizeof(ReseauInterface));
+   // Essayons de créer l'interface
+   reseauInterface = interfaceReseauCreer();
    if (reseauInterface == NULL) {
       return -ENOMEM;
    }
@@ -392,7 +392,7 @@ int virtioNetInitPeripherique(int PCINumeroPeripherique)
 
    // ... mais avec des spécificités liées à virtio
    reseauInterface->pilote = virtioPiloteReseau;
-   snprintk(reseauInterface->nom, MANUX_RES_INT_NOM_LG_MAX, "%s-%d",
+   snprintk(reseauInterface->nom, MANUX_RES_INT_NOM_LG_MAX, "%s%d",
             virtioPiloteReseau->nom, virtioPiloteReseau->nb);
    virtioPiloteReseau->nb++;
 
@@ -400,14 +400,12 @@ int virtioNetInitPeripherique(int PCINumeroPeripherique)
    leSeulVirtioReseau->reseauInterface = reseauInterface;
    reseauInterface->recevoirTrame = virtioNetRecevoirTrame;
 
-   // On l'enregistre auprès du système réseau
-   reseauAjouterInterface(reseauInterface);
-
-   // On peut maintenant autoriser les réceptions
+      // On peut maintenant autoriser les réceptions
    virtioPeripheriqueAutoriserInterruption(
        leSeulVirtioReseau->virtioPeripherique);
    
-   printk_debug(DBG_KERNEL_NET, "Peripherique reseau initialise\n");
+   printkc("Peripherique reseau %s initialise\n", reseauInterface->nom);
+   //   printk_debug(DBG_KERNEL_NET, "Peripherique reseau initialise\n");
 
    return ESUCCES;
 }

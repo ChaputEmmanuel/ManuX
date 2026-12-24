@@ -20,7 +20,7 @@ do
 NOM=`basename $NOYAU`
 cat << EOF >> "$ISO_REP_BASE"/boot/grub/grub.cfg
   menuentry "$NOM" {
-  multiboot /boot/$NOM debug.masque.console=0x001
+  multiboot /boot/$NOM debug.masque.console=0x001 reseau.ipv4.interfaces=virtio-net0 reseau.ipv4.virtio-net0.@=10.0.2.1
 }
 EOF
 cp $NOYAU "$ISO_REP_BASE"/boot/$NOM

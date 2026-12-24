@@ -486,3 +486,42 @@ compilateur :
      fonction {\tt fonc}.
 \end{itemize}
 
+%-------------------------------------------------------------------------------
+%
+%-------------------------------------------------------------------------------
+\subsection{Le réseau}
+\label{subsection:reseau}
+
+   \manux est un système moderne, oui madame ! Il est donc capable de
+communiquer avec son environnement (ok, il ne faut pas être trop
+exigeant).
+
+   Lorsqu'on va l'utiliser dans une machine virtuelle, il va donc
+falloir configurer cette dernière pour cela, car \manux est assez
+sensible de ce côté.
+
+   Concrètement, le seul type de matériel que supporte \manux, ce sont
+les interfaces réseau {\em virtio}.
+   
+
+Réflexions sur l'insertion des interfaces dans IP
+
+   . Il faut pouvoir chercher une interface par son nom. 
+   . Idem pour une interface IP, mais ça peut reposer sur le nom de
+l'interface (même algo, mais son nom c'est le nom de l'interface
+réseau)
+   . Ces deux points permettent de positionner l'@ip d'une interface
+IP : 
+      . je la cherche par nom, si elle n'existe pas je cherche
+l'interface réseau et je crée l'interface IP
+
+   . Lorsque IP est initialisé, il peut parcourir la liste des
+interfaces réseau.
+
+   En fait, imaginons que j'ai dans le registre
+   ``net.ipv4.eth0.addr=10.0.0.2/24''
+
+   Quand et comment c'est parsé ?
+
+   Si ipv4 peut parcourir le registre, il va aller chercher les
+ interfaces avec les noms mentionnés

@@ -22,11 +22,6 @@ extern ListeBufferReseau * listeBuffersRecus;
 void reseauInitialiser(void);
 
 /**
- * @brief Ajout d'une interface dans le sytème
- */
-void reseauAjouterInterface(ReseauInterface * i);
-
-/**
  * @brief Affichage de la liste de buffers de réception
  */
 void reseauAfficherListeReception(void);

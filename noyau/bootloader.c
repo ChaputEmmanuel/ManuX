@@ -98,7 +98,7 @@ void bootloaderInitialiser(void)
  * dans le registre
  */
 #ifndef BOOTLOADER_CMD_SEPARATEUR
-#   define BOOTLOADER_CMD_SEPARATEUR ','
+#   define BOOTLOADER_CMD_SEPARATEUR ' '
 #endif
 
 void bootloaderLireLigneCmd(void)
