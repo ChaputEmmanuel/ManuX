@@ -79,6 +79,9 @@ void interfacesReseauTraiterPartiesBasses(void)
 {
    ReseauInterface * i;
 
+   // On parcourt la liste des interfaces et on invoque la fonction de
+   // réception pour toutes celles qui ont au moins une réception en
+   // attente 
 #ifdef MANUX_KMALLOC
    for (CelluleReseauInterface *c = lesInterfacesReseau->premier;
         c != NULL;
@@ -86,8 +89,7 @@ void interfacesReseauTraiterPartiesBasses(void)
       i = c->ir;
       if (i->receptionEnAttente) {
          i->recevoirTrame(i);
-      }
-     
+      }     
    }
 #else
    for (int n = 0; n < nbInterfacesReseau; n++) {

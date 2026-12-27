@@ -55,12 +55,13 @@ void iPv4InterfaceChangerAdresse(void * i, char * adresse)
 
 /**
  * @brief Création d'une interface IPv4 associée à une interface
- * réseau.
+ * réseau (dont le nom est passé en paramètre).
  *
  * L'interface ne doit pas exister, elle est créée à l'occasion
  * Cette fonction est définie pour être utilisée avec le registre.
  * L'adresse doit être sous la forme d'une chaîne de caractères.
  */
+static
 void iPv4CreerInterface(char *nomInterface)
 {
    IPv4Interface * ifIPv4;
@@ -97,23 +98,6 @@ void iPv4CreerInterface(char *nomInterface)
 #endif
 }
 
-/**
- * @brief Création d'une interface IPv4 à partir d'une interface réseau
- *
-IPv4Interface * iPv4AjouterInterface(ReseauInterface *interfaceReseau)
-{
-   IPv4Interface * result = NULL;
-
-   if (iPv4NbInterfaces < MANUX_NB_MAX_IPV4) {
-      iPv4Interfaces[iPv4NbInterfaces].interfaceReseau = interfaceReseau;
-      //      memcpy(iPv4Interfaces[iPv4NbInterfaces].adresse, adresse, IPV4_ADDR_LG);
-      result = iPv4Interfaces + iPv4NbInterfaces++;
-   }
-   return result;
-}
- */
-
-
 // Le registre peut nous fournir une liste d'interfaces à configurer
 #ifdef MANUX_REGISTRE
 char interfacesString[1024];
@@ -128,7 +112,7 @@ char interfacesString[1024];
  * unique interface
  */
 static
-void reseauMAJListeInterfaces(void *prive, char *chaine)
+void iPv4MAJListeInterfaces(void *prive, char *chaine)
 {
    (void)prive; // Pas de donnée privée
 
@@ -141,15 +125,44 @@ void reseauMAJListeInterfaces(void *prive, char *chaine)
 #endif // MANUX_REGISTRE
 
 /**
+ * @brief Chercher une interface IPv4 en fonction de son nom
+ */
+IPv4Interface * iPv4InterfaceChercherParNom(char * nom)
+{
+   IPv4Interface * result = NULL;
+
+   for (int n=0 ; ((n<iPv4NbInterfaces) && (result == NULL)); n++) {
+      if (strcmp(nom, iPv4Interfaces[n].interfaceReseau->nom) == 0) {
+         result = &(iPv4Interfaces[n]);
+      }
+   }
+   return result;
+}
+
+/**
+ * @brief Chercher une interface IPv4 en fonction de l'interface
+ */
+IPv4Interface * iPv4InterfaceChercherParInterfaceReseau(ReseauInterface *i)
+{
+   IPv4Interface * result = NULL;
+
+   for (int n=0 ; ((n<iPv4NbInterfaces) && (result == NULL)); n++) {
+      if (i == iPv4Interfaces[n].interfaceReseau) {
+         result = &(iPv4Interfaces[n]);
+      }
+   }
+   return result;
+}
+
+/**
  * @brief Initialisation du système IPv4
  */
-void iPv4Initialiser(void) {
+void iPv4Initialiser(void)
+{
 
 #ifdef MANUX_REGISTRE
    // On va aller chercher la liste des interfaces dans le registre
-   registreSystemeAffecterParametre(NULL, interfacesString, reseauMAJListeInterfaces,
+   registreSystemeAffecterParametre(NULL, interfacesString, iPv4MAJListeInterfaces,
                                     "reseau", "ipv4", "interfaces", NULL);  
 #endif
-  
 }
-

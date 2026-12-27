@@ -6,8 +6,12 @@
 #ifndef __IPv4_DEF
 #define __IPv4_DEF
 
+#include <manux/buffer-reseau.h>
 #include <manux/interface-reseau.h>
 
+/**
+ * @brief Longueur d'une adresse IPv4
+ */
 #define IPV4_ADDR_LG 4
 
 /**
@@ -25,19 +29,29 @@ typedef struct _iPv4Interfacee {
 void iPv4Initialiser(void);
 
 /**
- * @brief Création d'une interface IPv4
+ * @brief Ajout d'un protocole au dessus de IPv4
  */
-void iPv4CreerInterface(char * nom);
+int iPv4AjouterProtocole(void);
 
-#ifdef MANUX_REGISTRE
 /**
- * @brief Attribution de l'adresse d'une interface IPv4
- *
- * Cette fonction est définie pour être utilisée avec le registre
+ * @brief Chercher une interface IPv4 en fonction de son nom
  */
-void ipV4InterfaceDefinirAdresse(IPv4Interface *i, char *a);
+IPv4Interface * iPv4InterfaceChercherParNom(char * nom);
 
-#endif // MANUX_REGISTRE
+/**
+ * @brief Chercher une interface IPv4 en fonction de l'interface
+ */
+IPv4Interface * iPv4InterfaceChercherParInterfaceReseau(ReseauInterface *i);
 
+/**
+ * @brief Réception et traitement d'un paquet IPv4
+ *
+ *   Le buffer réseau doit être correctement construit, c'est-à-dire que
+ * le champ enteteProtocole doit pointer sur l'entête IPv4, et
+ * l'interface de réception doit être correcte.
+ *   C'est iPv4RecevoirPaquet qui détruira le buffer (ou elle le fera
+ * passer à une autre fonction qui devra le détruire).
+ */
+void iPv4RecevoirPaquet(BufferReseau *b);
 
 #endif

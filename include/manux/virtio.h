@@ -139,7 +139,7 @@ typedef struct __attribute__((__packed__)) _VirtioFileVirtuelle {
    uint16_t                  prochainDescripteur; // Le prochain à utiliser
    uint16_t                  nbDescripteursLibres;// A-t-on encore des desc ?
 
-  VirtioDescripteurBuffer * tableDescripteurs;   // La table des
+   VirtioDescripteurBuffer * tableDescripteurs;   // La table des
  					          // descripteurs de
                                                   // buffer
    VirtioBufferDisponible  * buffersDisponibles ;

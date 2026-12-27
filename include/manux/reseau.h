@@ -22,11 +22,6 @@ extern ListeBufferReseau * listeBuffersRecus;
 void reseauInitialiser(void);
 
 /**
- * @brief Affichage de la liste de buffers de réception
- */
-void reseauAfficherListeReception(void);
-
-/**
  * @brief Réception d'un paquet sur le système
  */
 void reseauRecevoirPaquet(BufferReseau *b);
@@ -35,5 +30,10 @@ void reseauRecevoirPaquet(BufferReseau *b);
  * @brief Affichage de l'état des interfaces
  */
 void reseauAfficherInterfaces(void);
+
+/**
+ * @brief Affichage de la liste de buffers de réception
+ */
+void reseauAfficherListeReception(void);
 
 #endif

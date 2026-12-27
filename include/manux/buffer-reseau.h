@@ -71,7 +71,6 @@ typedef struct _bufferReseau {
  */
 typedef struct _ListeBufferReseau ListeBufferReseau;
 
-
 /**
  * @brief Création allocation et mise à zéro d'un buffer réseau.
  *
@@ -98,11 +97,6 @@ BufferReseau * bufferReseauInitialiser(void * donnees, int taille);
 void bufferReseauLiberer(BufferReseau * b);
 
 /**
- * @brief Création d'une liste vide de buffers réseau
- */
-ListeBufferReseau * listeBufferReseauCreer(void);
-
-/**
  * @brief Combien reste-t-il d'octets utilisable en fin de buffer ?
  */
 uint16_t bufferReseauPlaceLibreFin(BufferReseau * b);
@@ -112,6 +106,11 @@ uint16_t bufferReseauPlaceLibreFin(BufferReseau * b);
  * entête)
  */
 void * bufferReseauEtendreDebut(BufferReseau * b, uint16_t taille);
+
+/**
+ * @brief Création d'une liste vide de buffers réseau
+ */
+ListeBufferReseau * listeBufferReseauCreer(void);
 
 /**
  * @brief Une liste de buffers est-elle vide ?

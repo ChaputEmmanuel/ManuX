@@ -1,6 +1,7 @@
 /**
- * @file
- * @brief
+ * @file reseau/buffer-reseau.c
+ * @brief Implantation des fonctions de manipulation des buffers réseau
+ *
  *                                                                  (C) Manu Chaput 2025
  */
 #include <manux/printk.h>

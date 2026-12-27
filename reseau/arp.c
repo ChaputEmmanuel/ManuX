@@ -3,7 +3,7 @@
  * @brief Implantation des fonctions ARP
  *                                                            (C) Chaput E. 2026
  */
-#include "manux/buffer-reseau.h"
+#include <manux/buffer-reseau.h>
 #include <manux/debug.h>
 #include <manux/ethernet.h>
 #include <arpa/inet.h>
@@ -14,37 +14,42 @@
 #include <manux/arp.h>
 #include <manux/string.h>
 
- uint8_t monIP[] = {10, 0, 1, 2};
-//uint8_t monIP[] = {192, 168, 56, 2};
-
+/**
+ * @brief Structure d'un message pour de l'Ipv4/ethernet
+ */
+typedef struct _ArpEthIPv4Msg {
+   uint8_t ethernetDemandeur[ETHERNET_ADDR_LG];
+   uint8_t iPv4Demandeur[IPV4_ADDR_LG];
+   uint8_t ethernetCible[ETHERNET_ADDR_LG];
+   uint8_t iPv4Cible[IPV4_ADDR_LG];
+} ArpEthIPv4msg;
+  
  /**
   * @brief Comparer deux adresses IPv4
   */
 static
-booleen IPAdressesEgales(uint8_t *a1, uint8_t *a2)
+booleen iPv4AdressesEgales(uint8_t *a1, uint8_t *a2)
 {
    booleen result = TRUE;
    for (int i = 0; (i < 4) && result; i++) {
       result &= (a1[i] == a2[i]);
    }
-   
+   printkc("\n");
    return result;
 }
 
 /**
- * @brief Réception d'une trame ARP (et réponse !)
+ * @brief Affichage d'une trame ARP via printkc
  */
-void arpRecevoir(BufferReseau *b)
+[[maybe_unused]]
+static
+void aRPAfficherMessage(BufferReseau *b)
 {
-   uint8_t a[6] = {0xFF};
-   uint8_t d[4]; // L'adresse du demandeur
-   
    ArpEntete *ae = (ArpEntete *)b->enteteProtocole;
    EthernetEntete * eh = (EthernetEntete *)b->enteteLiaison;
-   
+
    uint8_t * adMacEm;
-   uint8_t * adResEm;
-   
+   uint8_t * adResEm;   
    uint8_t * adMacCi;
    uint8_t * adResCi;
 
@@ -57,12 +62,6 @@ void arpRecevoir(BufferReseau *b)
            eh->adresseDest[0], eh->adresseDest[1], eh->adresseDest[2],
            eh->adresseDest[3], eh->adresseDest[4], eh->adresseDest[5]);
 
-   // Pour le moment on ne gère que IPv4/Ethernet
-   if ((ae->lgLiaison != ETHERNET_ADDR_LG) || (ae->lgReseau != IPV4_ADDR_LG)) {
-      printk_debug(DBG_KERNEL_ERREUR, "Trame ARP non geree.\n");
-      bufferReseauLiberer(b);
-      return;
-   }
    adMacEm = b->donnees + sizeof(EthernetEntete) + sizeof(ArpEntete);
    adResEm = adMacEm + ae->lgLiaison;
    adMacCi = adResEm + ae->lgReseau;
@@ -78,30 +77,68 @@ void arpRecevoir(BufferReseau *b)
            adMacEm[2] % 16, adMacEm[3] / 16, adMacEm[3] % 16, adMacEm[4] / 16,
            adMacEm[4] % 16, adMacEm[5] / 16, adMacEm[5] % 16);
 
-  printkc("   adResCi = %d.%d.%d.%d adResEm = %d.%d.%d.%d\n",
+   printkc("   adResCi = %d.%d.%d.%d adResEm = %d.%d.%d.%d\n",
 	   adResCi[0], adResCi[1], adResCi[2], adResCi[3],
 	   adResEm[0], adResEm[1], adResEm[2], adResEm[3]);
+}
+  
+/**
+ * @brief Réception d'une trame ARP (et réponse !)
+ */
+void arpRecevoir(BufferReseau *b)
+{
+   // Les adresses du demandeur  
+   uint8_t macDem[ETHERNET_ADDR_LG] = {0xFF};
+   uint8_t resDem[IPV4_ADDR_LG];
 
+   // L'entête ARP
+   ArpEntete       *ae  = (ArpEntete *)b->enteteProtocole;
+
+   // Pour de l'IPv4
+   IPv4Interface * i; // L'interface 
+   ArpEthIPv4msg  * msg = (ArpEthIPv4msg *)(((void *) ae) + sizeof(ArpEntete));
+
+   // Pour le moment on ne gère que IPv4/Ethernet
+   if ((ae->typeLiaison != ntohs(1)) || (ae->typeReseau != ntohs(0x0800)) ||
+       (ae->lgLiaison != ETHERNET_ADDR_LG) || (ae->lgReseau != IPV4_ADDR_LG)) {
+     printk_debug(DBG_KERNEL_ERREUR, "Trame ARP (%x/%x/%x/%x) non geree.\n",
+                  ntohs(ae->typeLiaison), ntohs(ae->typeReseau),
+                  ae->lgLiaison, ae->lgReseau);
+      bufferReseauLiberer(b);
+      return;
+   }
+
+   // Quelle est l'interface IP de réception
+   i = iPv4InterfaceChercherParInterfaceReseau(b->interfaceReception);
+   assert(i != NULL); // WARNING a gérer
+   assert(i->interfaceReseau == b->interfaceReception); // WARNING a gérer
+
+   // Si c'est une requête dont on est la cible, on répond
    if (((ntohs(ae->operation)) == ARP_OP_REQUEST) &&
-       (IPAdressesEgales(adResCi, monIP))) {
-      printkc("Je vais repondre !\n");
-      memcpy(a, adMacEm, ae->lgLiaison);
-      memcpy(d, adResEm, ae->lgReseau);
+       (iPv4AdressesEgales(msg->iPv4Cible, i->adresse))) {
       
+      // On note les adresses MAC et réseau du demandeur
+      memcpy(macDem, msg->ethernetDemandeur/*adMacEm*/, ae->lgLiaison);
+      memcpy(resDem, msg->iPv4Demandeur/*adResEm*/, ae->lgReseau);
+
+      // Construction du message de réponse
       ae->operation = htons(ARP_OP_REPLY);
-      memcpy(adMacCi, a, ae->lgLiaison);
-      memcpy(adResCi, d, ae->lgReseau);
-      memcpy(adMacEm, b->interfaceReception->adresse, ae->lgLiaison);
-      memcpy(adResEm, monIP, ae->lgReseau);
 
-      memcpy(eh->adresseDest, adMacCi, ae->lgLiaison);
-      memcpy(eh->adresseSrc, b->interfaceReception->adresse, ae->lgLiaison);
+      // La cible est la machine qui demandait
+      memcpy(msg->ethernetCible, macDem, ETHERNET_ADDR_LG);
+      memcpy(msg->iPv4Cible, resDem, IPV4_ADDR_LG);
 
+      // Je suis le "demandeur"
+      memcpy(msg->ethernetDemandeur, i->interfaceReseau->adresse,
+             ETHERNET_ADDR_LG);
+      memcpy(msg->iPv4Demandeur, i->adresse, IPV4_ADDR_LG);
+      
+      // La taille totale à transmetttre
       b->taille = sizeof(EthernetEntete) + sizeof(ArpEntete) + ae->lgLiaison +
                   ae->lgReseau + ae->lgLiaison + ae->lgReseau;
       
       // On tente un envoi
-      virtioNetEmettre(b->interfaceReception->prive, b, adMacCi);
+      virtioNetEmettre(b->interfaceReception->prive, b, msg->ethernetCible);
    }
 }
 

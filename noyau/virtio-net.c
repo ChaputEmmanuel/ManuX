@@ -171,14 +171,13 @@ void virtioNetGestionInt(void * pr)
    
    // On va lire (et mettre à zéro) le champ status de l'isr
    inb((uint16_t)(vr->virtioPeripherique->pciEquipement->adresseES +
-                  VIRTIO_HIST_ISR),
-       isr);
+                  VIRTIO_HIST_ISR), isr);
 
    // Si le bit était à 1, c'est que c'est bien pour nous, on va donc
    // traiter cette interruption. Sinon, on arrête de suite pour
    // laisser la main au périphérique concerné
    if (isr & 0x1) {
-     //printkc("--Inter---\n");   A FAIRE : AFFICHER état interfaces
+      //printkc("--Inter---\n");   A FAIRE : AFFICHER état interfaces
       // On ne veut plus être embêté
       virtioPeripheriqueInterdireInterruption(vr->virtioPeripherique);
 
@@ -186,7 +185,6 @@ void virtioNetGestionInt(void * pr)
       vr->reseauInterface->receptionEnAttente = TRUE;
    }
 }
-
 
 /**
  * @brief Description du pilote virtio (en statique pour éviter un
